@@ -14,11 +14,13 @@ test_setup "${0}"
 
 export GNUPGHOME="${tmp_root}/sender"
 recipient_home="${tmp_root}/recipient"
-mkdir -m 700 -- "$GNUPGHOME" "$recipient_home"
+offline_home="${tmp_root}/offline"
+mkdir -m 700 -- "$GNUPGHOME" "$recipient_home" "$offline_home"
 
 cleanup() {
   gpgconf --homedir "$GNUPGHOME" --kill gpg-agent
   gpgconf --homedir "$recipient_home" --kill gpg-agent
+  gpgconf --homedir "$offline_home" --kill gpg-agent
   test_cleanup
 }
 trap cleanup EXIT
@@ -26,22 +28,33 @@ trap cleanup EXIT
 # Keep the launcher and its generated config real, with no live Mutt or mail server.
 cat > "${test_bin}/mutt" <<'EOF'
 #!/bin/sh
-if [ "$1" = -v ]; then printf '%s\n' 'Mutt 2.2 test build'; fi
+if [ "$1" = -v ]; then
+  printf '%s\n' 'Mutt 2.2 test build'
+  exit 0
+fi
+printf '%s\n' 'Mutt started'
+if [ -n "${JARO_TEST_ENCRYPT_COMMAND:-}" ]; then
+  exec sh -c "$JARO_TEST_ENCRYPT_COMMAND" </dev/null >"$JARO_TEST_CIPHERTEXT" 2>"$JARO_TEST_GPG_STDERR"
+fi
 EOF
 chmod +x "${test_bin}/mutt"
 rehash
 
 make_key() {
-  local keyring="$1" uid="$2" fingerprint
-  gpg --homedir "$keyring" --batch --passphrase '' --quick-generate-key "$uid" ed25519 sign 0
+  local keyring="$1" uid="$2" expires="$3" fingerprint
+  shift 3
+  gpg --homedir "$keyring" --batch --passphrase '' "$@" --quick-generate-key "$uid" ed25519 sign "$expires"
   fingerprint=$(gpg --homedir "$keyring" --batch --with-colons --list-keys "$uid" |
     awk -F: '$1 == "fpr" && !seen++ { print $10 }')
-  gpg --homedir "$keyring" --batch --passphrase '' --quick-add-key "$fingerprint" cv25519 encr 0
+  gpg --homedir "$keyring" --batch --passphrase '' "$@" --quick-add-key "$fingerprint" cv25519 encr "$expires"
   print -r -- "$fingerprint"
 }
 
-sender_key=$(make_key "$GNUPGHOME" 'PGP Sender <sender@example.invalid>')
-recipient_key=$(make_key "$recipient_home" 'PGP Recipient <recipient@example.invalid>')
+sender_key=$(make_key "$GNUPGHOME" 'PGP Sender <sender@example.invalid>' 0)
+recipient_key=$(make_key "$recipient_home" 'PGP Recipient <recipient@example.invalid>' 0)
+subkey_only=$(make_key "$offline_home" 'PGP Subkey <subkey@example.invalid>' 0)
+expired_key=$(make_key "$GNUPGHOME" 'Expired Key <expired@example.invalid>' 1d --faked-system-time 20200101T000000)
+gpg --homedir "$offline_home" --batch --passphrase '' --export-secret-subkeys "$subkey_only" | gpg --batch --import
 gpg --batch --passphrase '' --quick-generate-key 'Signing Only <sign@example.invalid>' ed25519 sign 0
 gpg --homedir "$recipient_home" --batch --export "$recipient_key" | gpg --batch --import
 gpg --batch --export "$sender_key" | gpg --homedir "$recipient_home" --batch --import
@@ -49,27 +62,51 @@ gpg --batch --export "$sender_key" | gpg --homedir "$recipient_home" --batch --i
 open_in_terminal() {
   JAROMAILDIR="$mail_root" JAROWORKDIR="$work_root" python3 - "$repo_root/src/jaro" "$1" <<'PY'
 import errno
+import fcntl
 import os
 import pty
-import subprocess
+import re
+import select
+import signal
+import struct
 import sys
+import termios
+import time
 
-master, slave = pty.openpty()
+choice = sys.argv[2].encode()
+pid, terminal = pty.fork()
+if pid == 0:
+    fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 80, 0, 0))
+    os.execv(sys.argv[1], [sys.argv[1], "open"])
+
+transcript = b""
+answered = False
+deadline = time.monotonic() + 15
 try:
-    if sys.argv[2]:
-        os.write(master, (sys.argv[2] + "\n").encode())
-    subprocess.run([sys.argv[1], "open"], stdin=slave, stderr=slave,
-                   stdout=subprocess.DEVNULL, check=True, timeout=15)
+    while select.select([terminal], [], [], max(0, deadline - time.monotonic()))[0]:
+        try:
+            chunk = os.read(terminal, 4096)
+        except OSError as error:
+            if error.errno != errno.EIO:
+                raise
+            break
+        if not chunk:
+            break
+        transcript += chunk
+        if choice and not answered and b"Select a key for encrypting sent copies" in transcript:
+            match = re.search(rb"(\d+)\) +[^\r\n]*" + re.escape(choice), transcript)
+            if match:
+                os.write(terminal, match[1] + b"\n")
+                answered = True
+    else:
+        os.killpg(pid, signal.SIGKILL)
+        raise RuntimeError("Mutt or its encryption command did not finish")
 finally:
-    os.close(slave)
-try:
-    while chunk := os.read(master, 4096):
-        sys.stdout.buffer.write(chunk)
-except OSError as error:
-    if error.errno != errno.EIO:
-        raise
-finally:
-    os.close(master)
+    os.close(terminal)
+    _, status = os.waitpid(pid, 0)
+    sys.stdout.buffer.write(transcript)
+if status or (choice and not answered):
+    raise SystemExit(f"Mutt exited with wait status {status}, prompt answered: {answered}")
 PY
 }
 
@@ -78,7 +115,7 @@ preference="$mail_root/.mutt/pgp-self-key"
 plaintext="$tmp_root/plain text"
 print -r -- 'PGP/MIME regression test message' > "$plaintext"
 
-encrypt() {
+encrypt_command() {
   local setting="$1" recipients="$2" template
   template=$(sed -n "s/^set ${setting}=\"\(.*\)\"$/\1/p" "$config")
   [[ -n "$template" ]] || return 1
@@ -87,7 +124,17 @@ encrypt() {
   template=${template//\%\?a\?-u \%a\?/-u $sender_key}
   template=${template//\%r/$recipients}
   template=${template//\%f/$plaintext}
-  sh -c "$template"
+  print -r -- "$template"
+}
+
+encrypt() {
+  JARO_PGP_PROMPT=0 sh -c "$(encrypt_command "$@")" </dev/null
+}
+
+encrypt_in_terminal() {
+  JARO_TEST_ENCRYPT_COMMAND="$(encrypt_command pgp_encrypt_only_command "0x$recipient_key")" \
+    JARO_TEST_CIPHERTEXT="$tmp_root/terminal.asc" JARO_TEST_GPG_STDERR="$tmp_root/terminal.err" \
+    open_in_terminal "$1"
 }
 
 jaro_source open </dev/null >/dev/null
@@ -99,18 +146,29 @@ if grep -q -- '--encrypt-to' "$config"; then
   exit 1
 fi
 
-menu=$(open_in_terminal 2)
-assert_contains "$menu" 'PGP Sender <sender@example.invalid>' 'usable secret key shown'
-assert_contains "$menu" 'Skip for this session' 'self-encryption chooser can be skipped'
-[[ "$menu" != *'Signing Only'* && "$menu" != *'PGP Recipient'* && ! -e "$preference" ]]
+startup=$(open_in_terminal '')
+assert_contains "$startup" 'Mutt started' 'Mutt opens without waiting for a key choice'
+[[ "$startup" != *'Select a key for encrypting sent copies'* && ! -e "$preference" ]]
 
-open_in_terminal 1 >/dev/null
-assert_equal "$(cat "$preference")" "$sender_key" 'selected primary fingerprint is saved'
-open_in_terminal '' >/dev/null
+menu=$(encrypt_in_terminal 'Skip this time')
+[[ "$menu" == *'Mutt started'*'Select a key for encrypting sent copies'* ]]
+assert_contains "$menu" 'PGP Sender <sender@example.invalid>' 'usable secret key shown'
+assert_contains "$menu" 'PGP Subkey <subkey@example.invalid>' 'usable encryption subkey with offline primary shown'
+assert_contains "$menu" 'Skip this time' 'self-encryption chooser can be skipped'
+[[ "$menu" != *'Signing Only'* && "$menu" != *'PGP Recipient'* && "$menu" != *'Expired Key'* && ! -e "$preference" ]]
+gpg --homedir "$recipient_home" --batch --decrypt "$tmp_root/terminal.asc" | cmp "$plaintext"
+
+# An expired persisted key opens the chooser at the next encrypted send.
+print -r -- "$expired_key" > "$preference"
+encrypt_in_terminal 'PGP Subkey' >/dev/null
+assert_equal "$(cat "$preference")" "$subkey_only" 'selected primary fingerprint is saved'
+encrypt_in_terminal '' >/dev/null
+[[ ! -s "$tmp_root/terminal.err" ]]
 
 for setting in pgp_encrypt_only_command pgp_encrypt_sign_command; do
   encrypt "$setting" "0x$recipient_key" > "$tmp_root/both.asc"
-  gpg --batch --decrypt "$tmp_root/both.asc" | cmp "$plaintext"
+  gpg --batch --status-fd 2 --decrypt "$tmp_root/both.asc" 2> "$tmp_root/decrypt.status" | cmp "$plaintext"
+  grep -Eq "^\[GNUPG:\] DECRYPTION_KEY [[:xdigit:]]+ $subkey_only " "$tmp_root/decrypt.status"
   gpg --homedir "$recipient_home" --batch --decrypt "$tmp_root/both.asc" | cmp "$plaintext"
 done
 
@@ -125,7 +183,13 @@ assert_contains "$diagnostic" "command failed (status 2): 'gpg'" 'failed GPG com
 assert_contains "$diagnostic" "'-r' '$missing_key' '$plaintext'" 'diagnostic has expanded arguments'
 
 mv -- "$preference" "$tmp_root/saved-key"
+print -r -- "default-key $expired_key" > "$GNUPGHOME/gpg.conf"
+menu=$(encrypt_in_terminal 'Skip this time')
+assert_contains "$menu" 'PGP Sender <sender@example.invalid>' 'expired GPG default falls back to the chooser'
+[[ ! -e "$preference" ]]
+
 print -r -- "default-key $sender_key" > "$GNUPGHOME/gpg.conf"
-open_in_terminal '' >/dev/null
-assert_contains "$(cat "$config")" "--encrypt-to '$sender_key'" 'GPG default key is respected'
+encrypt_in_terminal '' >/dev/null
+gpg --batch --status-fd 2 --decrypt "$tmp_root/terminal.asc" 2> "$tmp_root/decrypt.status" | cmp "$plaintext"
+grep -Eq "^\[GNUPG:\] DECRYPTION_KEY [[:xdigit:]]+ $sender_key " "$tmp_root/decrypt.status"
 [[ ! -e "$preference" ]]
