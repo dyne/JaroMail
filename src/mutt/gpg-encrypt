@@ -1,0 +1,82 @@
+#!/usr/bin/env zsh
+
+list_encryption_keys() {
+	local listing
+	listing=$(gpg --batch --no-tty --with-colons --with-fingerprint --with-secret \
+		--list-secret-keys -- "$@" </dev/null 2>/dev/null) || return 0
+	# A certificate can have an offline primary key and a usable secret subkey.
+	# A '#' marks a stub. A token serial still represents a usable secret key.
+	awk -F: '
+		function valid() { return substr($2, 1, 1) !~ /^[erdi]$/ && $12 !~ /D/ }
+		function emit() {
+			if (usable && can_encrypt && fingerprint != "")
+				print fingerprint, uid
+		}
+		$1 == "sec" {
+			emit()
+			fingerprint = uid = ""
+			usable = valid()
+			can_encrypt = 0
+		}
+		$1 == "fpr" && fingerprint == "" { fingerprint = $10 }
+		$1 == "uid" && uid == "" && valid() { uid = $10 }
+		($1 == "sec" || $1 == "ssb") && valid() && $12 ~ /e/ && $15 != "#" { can_encrypt = 1 }
+		END { emit() }
+	' <<< "$listing"
+}
+
+select_self_key() {
+	local saved_key="$1" saved key selected temporary tty_fd
+	local gpg_config="${GNUPGHOME:-$HOME/.gnupg}/gpg.conf"
+	local REPLY PS3='Select a key for encrypting sent copies: '
+	local -a choices
+
+	if [[ -r "$gpg_config" ]]; then
+		# GPG adds configured encryption recipients itself.
+		if awk '$1 == "encrypt-to" && NF > 1 { found = 1 } END { exit !found }' "$gpg_config"; then
+			return 0
+		fi
+		key=$(awk '$1 == "default-key" && NF > 1 {
+			sub(/^[[:space:]]*default-key[[:space:]]+/, "")
+			key = $0
+		} END { print key }' "$gpg_config")
+		if [[ -n "$key" && -n "$(list_encryption_keys "$key")" ]]; then
+			print -r -- "$key"
+			return 0
+		fi
+	fi
+
+	[[ ! -r "$saved_key" ]] || IFS= read -r saved < "$saved_key"
+	[[ -n "$saved" || ${JARO_PGP_PROMPT:-0} == 1 ]] || return 0
+	choices=("${(@f)$(list_encryption_keys)}")
+	for selected in "${choices[@]}"; do
+		key=${selected%% *}
+		if [[ -n "$key" && "$key" == "$saved" ]]; then
+			print -r -- "$key"
+			return 0
+		fi
+	done
+	[[ -n "${choices[1]}" && ${JARO_PGP_PROMPT:-0} == 1 ]] || return 0
+
+	# Mutt redirects all three standard streams for its crypto commands.
+	{ exec {tty_fd}<>/dev/tty; } 2>/dev/null || return 0
+	select selected in "${choices[@]}" 'Skip this time'; do
+		[[ -n "$selected" ]] || continue
+		[[ "$selected" != 'Skip this time' ]] || return 0
+		key=${selected%% *}
+		if ! { temporary=$(mktemp "${saved_key}.XXXXXXXX") &&
+			print -r -- "$key" > "$temporary" && mv -f -- "$temporary" "$saved_key"; }; then
+			[[ -z "$temporary" ]] || rm -f -- "$temporary"
+			print -u2 -r -- "Could not save the PGP self-encryption key in $saved_key."
+		fi
+		print -r -- "$key"
+		return 0
+	done <&$tty_fd 2>&$tty_fd
+	return 0
+}
+
+gpgewrap="$1"
+self_key=$(select_self_key "$2")
+shift 2
+[[ -z "$self_key" ]] || set -- --encrypt-to "$self_key" "$@"
+exec "$gpgewrap" --show-command-on-error gpg "$@"
