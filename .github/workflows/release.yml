@@ -3,6 +3,12 @@ name: Semantic Linux release
 on:
   push:
     branches: [main, master]
+    paths-ignore:
+      - 'README.md'
+      - 'ChangeLog.md'
+      - 'docs/*.md'
+      - 'docs/.vitepress/**'
+      - 'docs/workflows.cast'
   workflow_dispatch:
 
 permissions:
@@ -18,6 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.semver.outputs.nextStrict }}
+      publish: ${{ steps.semver.outputs.next != steps.baseline.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,8 +41,10 @@ jobs:
           fromTag: ${{ steps.baseline.outputs.tag }}
           additionalCommits: ${{ steps.baseline.outputs.additional }}
           majorList: breaking
+          minorList: feat
+          patchList: fix
           noNewCommitBehavior: current
-          noVersionBumpBehavior: patch
+          noVersionBumpBehavior: current
       - name: Validate the v6 baseline and version progression
         env:
           CURRENT_VERSION: ${{ steps.baseline.outputs.tag }}
@@ -48,6 +57,7 @@ jobs:
 
   build:
     needs: [version, verify]
+    if: needs.version.outputs.publish == 'true'
     uses: ./.github/workflows/linux-static.yml
     with:
       version: ${{ needs.version.outputs.version }}
@@ -57,6 +67,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -66,6 +78,11 @@ jobs:
           pattern: linux-static-*
           path: dist
           merge-multiple: true
+      - name: Sign build provenance for both Linux archives
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: dist/*.tar.gz
+          create-storage-record: false
       - name: Publish both verified architectures as one release
         env:
           GH_TOKEN: ${{ github.token }}
