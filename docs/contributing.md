@@ -15,6 +15,17 @@ cmake --build out/build --target check-strict
 See [Builds & releases](releases.md) for dependencies, version assignment and
 packaging, and [maintenance inventory](maintenance-inventory.md) for test scope.
 
+`make test` runs the source smoke test and every `extras/test/test-*.sh`
+regression. Missing tools produce exit 77 in individual scripts.
+`make test-strict` requires every script to run. The mail tests use local
+fixtures. See `.github/workflows/pr-tests.yml` for the dependencies, including
+host abook and the private Sieve development prefix. Run
+`extras/test/inittest.sh` separately to test the installed launcher on `PATH`.
+
+The Make wrappers honor `CC`, `CPPFLAGS`, `CFLAGS`, `LDFLAGS`, `LDLIBS`,
+`CCACHE`, `PREFIX` and `DESTDIR`. To disable compiler caching, configure
+CMake with `-DCMAKE_C_COMPILER_LAUNCHER=`.
+
 ## Work on the website
 
 Use Node.js 24 and Pandoc (for converting the original manual's tables to web
@@ -47,8 +58,10 @@ splits the manual into chapters, and prepares the original downloads. The
 generated content in `docs/.vitepress/content` is ignored by Git; do not edit it.
 If the manual's chapter structure changes, update `.vitepress/chapters.mjs`.
 
-The homepage, installation, reference and contributor pages are ordinary
-Markdown files directly under `docs/`, alongside the retained technical notes.
+The homepage uses VitePress Markdown and frontmatter directly. Its WebM demo
+and PNG poster show searches in a synthetic Maildir. Keep the matching
+transcript in `docs/workflows.md` in sync when replacing the recording.
+The installation, reference and contributor pages use Pandoc like the manual.
 The installer source is `build/install-release.sh`; preparation publishes it as
 `install.sh` on the website.
 

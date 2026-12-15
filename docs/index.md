@@ -1,23 +1,44 @@
-# Your humble and faithful electronic postman
+---
+sidebar: false
+aside: false
+pageClass: jaro-home
+prev: false
+next: false
+---
 
-Jaromail brings established free software tools together for private, efficient
-email management in the terminal. Keep your messages locally in Maildir,
-work offline, and use your own tools to read, search and organize your archives.
+# JaroMail
 
-**[Read the manual](manual/index.md)** · [Install Jaromail](install.md) ·
-[Look up a command](jaro.1.md)
+**Your humble and faithful electronic postman**
+
+Read email in your terminal, filter it into local Maildir folders and search
+years of conversations offline. You decide what stays on the server.
 
 ## Install the latest Linux release
 
-Install the latest release on Linux x86_64 or arm64:
-
 ```bash
-curl -fsSL https://dyne.github.io/JaroMail/install.sh | bash
+curl -fsSL https://dyne.org/JaroMail/install.sh | bash
 ```
 
-The installer checks the published SHA-256 checksum and installs under
-`$HOME/.local` without sudo. See the [installation guide](install.md) for
-required mail tools, first steps and custom prefixes.
+For **x86_64** and **ARM64**. The installer checks the release checksum, installs
+in `~/.local` without sudo and tells you which mail tools you still need.
+
+[Getting started](install.md) · [User manual](manual/index.md) · [Command reference](jaro.1.md)
+
+## Search your archive
+
+<video controls playsinline preload="none" poster="./workflows.png" aria-label="Search a local JaroMail archive and list the senders of workshop messages" src="./workflows.webm"></video>
+
+[Read the demo transcript](workflows.md#search-your-archive) or try the
+commands with your own mail.
+
+## Everyday workflows
+
+- **[Inspect a remote mailbox](workflows.md#inspect-a-remote-mailbox)** before downloading folders with the IMAP shell.
+- **[Preview Sieve filters](workflows.md#preview-sieve-filters)** to see where incoming messages would go.
+- **[Review the outbox](workflows.md#review-the-outbox)** after an interrupted send.
+- **[Back up local mail](workflows.md#back-up-local-mail)** and check that the copy is complete.
+- **[Connect another mail client](workflows.md#connect-another-mail-client)** to your archive over local IMAP.
+- **[Check an account from a script](workflows.md#check-an-account-from-a-script)** using JSON diagnostics.
 
 ## User manual
 

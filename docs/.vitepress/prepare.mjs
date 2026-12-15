@@ -68,11 +68,14 @@ for (let i = 0; i < sections.length; i++) {
 for (const item of readdirSync(docs, { withFileTypes: true })) {
   if (!item.isFile()) continue
   const path = join(docs, item.name)
-  if (item.name.endsWith('.md')) {
+  // The landing page uses VitePress frontmatter and local video assets.
+  if (item.name === 'index.md') {
+    cpSync(path, join(content, item.name))
+  } else if (item.name.endsWith('.md')) {
     writeFileSync(join(content, item.name), convert(path))
   } else {
     cpSync(path, join(downloads, item.name))
-    if (/\.(png|jpg|svg)$/.test(item.name)) cpSync(path, join(content, item.name))
+    if (/\.(png|jpg|svg|webm)$/.test(item.name)) cpSync(path, join(content, item.name))
   }
 }
 // Publish both manpages and their sources, plus the original print editions.
