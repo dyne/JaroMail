@@ -13,6 +13,18 @@
 
 Updates on: https://dyne.org/software/jaro-mail
 
+## Quick install on Linux
+
+Install the latest release on Linux x86_64 or arm64:
+
+```bash
+curl -fsSL https://dyne.github.io/JaroMail/install.sh | bash
+```
+
+The installer checks the published SHA-256 checksum and installs under
+`$HOME/.local` without sudo. See the [installation guide](docs/install.md) for
+required mail tools, first steps and custom prefixes.
+
 # INTRODUCTION
 
 Jaromail is an integrated suite of interoperable tools for GNU/Linux,
@@ -71,16 +83,7 @@ List of core features
 
 # Install
 
-On Linux x86_64 or arm64, install the complete package from the latest release:
-
-```bash
-curl -fsSL https://dyne.github.io/JaroMail/install.sh | bash
-```
-
-The installer checks the published SHA-256 checksum and installs under
-`$HOME/.local` without sudo. Install the external mail tools listed below
-separately. See the [installation guide](docs/install.md) for details and
-custom prefixes. The one-liner is served by the documentation deployment.
+See [Quick install on Linux](#quick-install-on-linux) for the prebuilt release.
 Use `jaro update` on an installation that includes the updater. It installs
 the latest stable release into the running command's installation prefix.
 

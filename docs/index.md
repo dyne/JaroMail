@@ -7,6 +7,18 @@ work offline, and use your own tools to read, search and organize your archives.
 **[Read the manual](manual/index.md)** · [Install Jaromail](install.md) ·
 [Look up a command](jaro.1.md)
 
+## Install the latest Linux release
+
+Install the latest release on Linux x86_64 or arm64:
+
+```bash
+curl -fsSL https://dyne.github.io/JaroMail/install.sh | bash
+```
+
+The installer checks the published SHA-256 checksum and installs under
+`$HOME/.local` without sudo. See the [installation guide](install.md) for
+required mail tools, first steps and custom prefixes.
+
 ## User manual
 
 Follow the manual from beginning to end, or go straight to the chapter you need.
@@ -23,19 +35,6 @@ Follow the manual from beginning to end, or go straight to the chapter you need.
 | [Addressbook](manual/addressbook.md) | Contacts, private recipient groups and exports |
 | [Filters](manual/filters.md) | Route messages, merge folders and manage storage |
 | [Shell environment](manual/shell-environment.md) | Completion, platform integrations and the manual license |
-
-## Install the latest Linux release
-
-For Linux x86_64 and arm64, this installs the matching release, including all
-Jaromail helpers, the bundled addressbook, configuration templates and manpages:
-
-```bash
-curl -fsSL https://dyne.github.io/JaroMail/install.sh | bash
-```
-
-The installer verifies the release checksum and uses `~/.local` by default.
-External mail tools need to be installed separately.
-[Installation requirements and first steps](install.md).
 
 ## Keep a reference nearby
 
