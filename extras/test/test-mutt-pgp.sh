@@ -14,13 +14,11 @@ test_setup "${0}"
 
 export GNUPGHOME="${tmp_root}/sender"
 recipient_home="${tmp_root}/recipient"
-offline_home="${tmp_root}/offline"
-mkdir -m 700 -- "$GNUPGHOME" "$recipient_home" "$offline_home"
+mkdir -m 700 -- "$GNUPGHOME" "$recipient_home"
 
 cleanup() {
   gpgconf --homedir "$GNUPGHOME" --kill gpg-agent
   gpgconf --homedir "$recipient_home" --kill gpg-agent
-  gpgconf --homedir "$offline_home" --kill gpg-agent
   test_cleanup
 }
 trap cleanup EXIT
@@ -52,9 +50,13 @@ make_key() {
 
 sender_key=$(make_key "$GNUPGHOME" 'PGP Sender <sender@example.invalid>' 0)
 recipient_key=$(make_key "$recipient_home" 'PGP Recipient <recipient@example.invalid>' 0)
-subkey_only=$(make_key "$offline_home" 'PGP Subkey <subkey@example.invalid>' 0)
+subkey_only=$(make_key "$GNUPGHOME" 'PGP Subkey <subkey@example.invalid>' 0)
+# Take only the synthetic primary key offline. This preserves the generated
+# encryption subkey and avoids libgcrypt 1.12.0's Curve25519 secret import bug.
+gpg --homedir "$GNUPGHOME" --batch --yes --delete-secret-keys "${subkey_only}!"
+gpg --batch --with-colons --list-secret-keys "$subkey_only" |
+  awk -F: '$1 == "sec" && $15 == "#" { offline = 1 } END { exit !offline }'
 expired_key=$(make_key "$GNUPGHOME" 'Expired Key <expired@example.invalid>' 1d --faked-system-time 20200101T000000)
-gpg --homedir "$offline_home" --batch --passphrase '' --export-secret-subkeys "$subkey_only" | gpg --batch --import
 gpg --batch --passphrase '' --quick-generate-key 'Signing Only <sign@example.invalid>' ed25519 sign 0
 gpg --homedir "$recipient_home" --batch --export "$recipient_key" | gpg --batch --import
 gpg --batch --export "$sender_key" | gpg --homedir "$recipient_home" --batch --import
@@ -167,7 +169,10 @@ encrypt_in_terminal '' >/dev/null
 
 for setting in pgp_encrypt_only_command pgp_encrypt_sign_command; do
   encrypt "$setting" "0x$recipient_key" > "$tmp_root/both.asc"
-  gpg --batch --status-fd 2 --decrypt "$tmp_root/both.asc" 2> "$tmp_root/decrypt.status" | cmp "$plaintext"
+  if ! gpg --batch --status-fd 2 --decrypt "$tmp_root/both.asc" 2> "$tmp_root/decrypt.status" | cmp "$plaintext"; then
+    cat "$tmp_root/decrypt.status" >&2
+    exit 1
+  fi
   grep -Eq "^\[GNUPG:\] DECRYPTION_KEY [[:xdigit:]]+ $subkey_only " "$tmp_root/decrypt.status"
   gpg --homedir "$recipient_home" --batch --decrypt "$tmp_root/both.asc" | cmp "$plaintext"
 done
