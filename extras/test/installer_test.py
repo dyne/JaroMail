@@ -75,6 +75,39 @@ else:
             self.assertTrue((self.prefix/'share/man/man1/jaro.1').exists())
         self.assertEqual(list(self.root.glob('jaromail-install.*')), [])
 
+    def test_onboarding_checks_installed_launcher_and_respects_path(self):
+        self.env['JAROMAILDIR'] = str(self.root / 'new mail')
+        first = self.run_installer()
+        self.assertIn('export PATH=', first.stdout)
+        self.assertIn('jaro init', first.stdout)
+        self.assertFalse(Path(self.env['JAROMAILDIR']).exists())
+        self.env['PATH'] = str(self.prefix / 'bin') + os.pathsep + self.env['PATH']
+        again = self.run_installer()
+        self.assertNotIn('export PATH=', again.stdout)
+        self.assertIn('jaro wizard', again.stdout)
+
+    def test_missing_tools_are_grouped_by_package(self):
+        # A controlled PATH with only the commands needed to publish the fixture.
+        commands = 'bash python3 tar gzip sha256sum mktemp mkdir cp mv flock sort rm'
+        for name in commands.split():
+            (self.tools / name).symlink_to(shutil.which(name))
+        self.stub('apt-get', '#!/bin/sh\nexit 99\n')
+        self.env['PATH'] = str(self.tools)
+        result = self.run_installer()
+        self.assertIn('Missing commands: zsh', result.stdout)
+        hint = next(line for line in result.stdout.splitlines() if 'apt-get install' in line)
+        self.assertEqual(hint.split().count('mblaze'), 1)
+        self.assertIn('sqlite3', hint.split())
+        self.assertNotIn('no local blockers', result.stdout)
+
+    def test_setup_needs_a_terminal_before_installing(self):
+        result = subprocess.run(['bash', str(REPO/'build/install-release.sh'), '--setup'],
+                                env=self.env, start_new_session=True, capture_output=True,
+                                text=True, timeout=15)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('interactive terminal', result.stderr)
+        self.assertFalse((self.root / 'downloads').exists())
+
     def test_arm64(self):
         self.env['INSTALL_ARCH'] = 'aarch64'
         self.archive('arm64')
@@ -144,6 +177,7 @@ else:
             self.assertFalse((self.root / 'downloads').exists())
         result = self.run_cli(jaro, 'update')
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn('jaro wizard', result.stdout)
         self.assertEqual((runtime / 'VERSION').read_text(), '6.1.0\n')
         self.assertEqual((runtime / 'zlibs/setup').read_text(), '# new shell module\n')
         self.assertEqual((runtime / 'sieve/lib/libfixture.so').read_text(), 'new runtime library\n')

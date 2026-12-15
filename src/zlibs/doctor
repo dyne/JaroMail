@@ -233,6 +233,10 @@ doctor_contacts() {
     esac
 }
 
+doctor_required_commands() {
+    reply=(zsh fetchmail msmtp gpg pinentry notmuch maddr mdeliver mpick openssl awk sed grep find hostname sqlite3)
+}
+
 doctor_run() {
     setopt localoptions extendedglob
     local bootstrap="$1" account=default REPLY command_name invalid=0
@@ -281,9 +285,10 @@ doctor_run() {
         doctor_check version ok "Version: $REPLY" ''
     else doctor_check version blocker 'Version metadata/module is missing or invalid (details redacted).' 'Reinstall Jaromail.'; fi
     # Availability only: never execute a dependency to discover its version.
-    local -a required=(zsh fetchmail msmtp gpg pinentry notmuch maddr mdeliver mpick openssl awk sed grep find hostname sqlite3)
+    local -a reply
+    doctor_required_commands
     local -a optional=(pass secret-tool wipe srm alot mixmaster nc tomb)
-    for command_name in "${required[@]}"; do
+    for command_name in "${reply[@]}"; do
         if (( $+commands[$command_name] )); then doctor_check "command.$command_name" ok "Required command $command_name is available." ''
         else doctor_check "command.$command_name" blocker "Required command $command_name is missing." "Install $command_name."; fi
     done

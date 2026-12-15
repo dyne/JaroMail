@@ -1,7 +1,6 @@
 # Versions, CMake builds and Linux releases
 
-The next release starts the **v6.0.0** series. The native filter engine and CMake
-build migration are breaking changes from the last tagged v5 release.
+The **v6.0.0** series introduced the native filter engine and CMake build.
 
 ## Build and install
 
@@ -119,21 +118,28 @@ version and remains stable while that contract is unchanged.
 
 ## Automatic releases
 
-Pushes to the default branch trigger `.github/workflows/release.yml`. The
-workflow accepts both `master` (the current default) and `main`; publishing is
-restricted to the repository's actual default branch. The workflow does not
-rename branches or publish from pull requests. Manual dispatch on the default
-branch can resume a failed release.
+Website and README edits deploy through the documentation workflow. The
+release workflow skips pushes limited to the documentation paths listed in
+`.github/workflows/release.yml`. Only the default branch can publish.
+Manual dispatch can resume a failed release.
 
 The version job uses
 [`ietf-tools/semver-action`](https://github.com/ietf-tools/semver-action), pinned
 to a reviewed revision. It compares the latest reachable stable tag against
 the exact pushed commit. The first release injects a one-time major change,
 validated to produce exactly `v6.0.0` from the existing v5 history. Thereafter,
-Conventional Commits assign versions: `feat:` increments minor, `fix:`/`perf:`/
-`refactor:`/`test:` increments patch, and `BREAKING CHANGE:` notes or breaking
-headers increment major. Changes without a bump default to patch. Completed
-release retries use the existing version rather than creating another tag.
+the highest Conventional Commit bump since the last release wins.
+
+| Commit | Result |
+| --- | --- |
+| `fix:` or `fix(scope):` | Patch |
+| `feat:` or `feat(scope):` | Minor |
+| `breaking:`, a breaking header or a `BREAKING CHANGE:` footer | Major |
+| Tests, maintenance or other changes without a bump | Verify only |
+
+Use `docs:` for documentation commits. PRs preview the version using the
+same rules. When the version matches the baseline, the default branch skips
+packaging and publishing. Retrying a published commit creates no new tag.
 
 Tests must pass before publishing. The Linux matrix uses
 [`dyne/musl-action`](https://github.com/dyne/musl-action), pinned to a reviewed
@@ -155,7 +161,17 @@ a policy and verify that `jaro -n filter` and `jaro -n fetch` classify a
 message while preserving the incoming copy.
 
 The release archives are named `jaromail-VERSION-linux-ARCH.tar.gz`; each has a matching
-`.sha256` file. Archives contain `bin/jaro`, the native helpers, Zsh modules,
+`.sha256` file. The publish job signs build provenance for both archives
+using [GitHub artifact attestations](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations).
+From the download directory, set `archive` to the filename you downloaded.
+For releases built with this workflow, verify the checksum and provenance with:
+
+```sh
+sha256sum -c "$archive.sha256"
+gh attestation verify "$archive" --repo dyne/JaroMail
+```
+
+Archives contain `bin/jaro`, the native helpers, Zsh modules,
 version metadata, committed manuals, configuration templates and license text.
 The scripts still need Zsh and the normal external mail tools, including
 fetchmail, msmtp, neomutt, notmuch, pinentry, wipe and mblaze. These tools

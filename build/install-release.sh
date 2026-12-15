@@ -41,11 +41,81 @@ download() {
     --tlsv1.2 --connect-timeout 10 --max-time 180 --retry 2 "$@"
 }
 
+mail_tools() {
+  local tool package
+  local -a missing=() packages=()
+  for tool in zsh fetchmail msmtp gpg pinentry notmuch maddr mdeliver mpick \
+              openssl awk sed grep find hostname sqlite3 python3 neomutt; do
+    command -v "$tool" >/dev/null && continue
+    if [[ $tool == neomutt ]] && command -v mutt >/dev/null; then continue; fi
+    missing+=("$tool")
+    case $tool in
+      maddr|mdeliver|mpick) package=mblaze ;;
+      gpg) package=gnupg ;;
+      pinentry) package=pinentry-curses ;;
+      awk) package=gawk ;;
+      find) package=findutils ;;
+      *) package=$tool ;;
+    esac
+    if [[ " ${packages[*]} " != *" $package "* ]]; then packages+=("$package"); fi
+  done
+  (( ${#missing[@]} )) || return 0
+  printf 'Missing commands: %s\n' "${missing[*]}"
+  if command -v apt-get >/dev/null; then
+    printf 'Debian/Ubuntu: sudo apt-get install %s\n' "${packages[*]}"
+  elif command -v dnf >/dev/null; then
+    printf 'Fedora: sudo dnf install'
+    printf ' /usr/bin/%s' "${missing[@]}"
+    printf '\n'
+  else
+    printf 'Install the missing commands with your package manager. mblaze provides maddr, mdeliver and mpick.\n'
+  fi
+  return 1
+}
+
+onboard() {
+  local jaro="$install_bin/jaro" setup=$1 ready=1
+  export JAROMAILDIR="${JAROMAILDIR:-$HOME/Mail}"
+  if [[ $(command -v jaro || true) != "$jaro" ]]; then
+    printf "For this shell, run: export PATH=%q:\"\$PATH\"\n" "$install_bin"
+  fi
+  printf 'Mail directory: %q\n' "$JAROMAILDIR"
+  mail_tools || ready=0
+  if (( setup && ready )); then
+    # A piped installer reads the script on stdin. Only the wizard uses the terminal.
+    if [[ ! -e $JAROMAILDIR/Filters.txt ]]; then
+      "$jaro" init || fail 'Initialization failed. Review the error and rerun jaro init.'
+    fi
+    "$jaro" wizard </dev/tty || fail 'Account setup incomplete. Run jaro wizard to continue.'
+    return
+  fi
+  printf 'For guided setup after installing the mail tools, run:\n'
+  printf '  export JAROMAILDIR=%q\n' "$JAROMAILDIR"
+  if [[ ! -e $JAROMAILDIR/Filters.txt ]]; then printf '  jaro init\n'; fi
+  printf '  jaro wizard\n'
+  if command -v zsh >/dev/null; then
+    local report result=0 line
+    report=$("$jaro" doctor) || result=$?
+    case $result in
+      0) printf 'jaro doctor found no local blockers for the default account.\n' ;;
+      1)
+        printf 'jaro doctor found setup issues for the default account:\n'
+        while IFS= read -r line; do
+          if [[ $line == blocker* ]]; then printf '  %s\n' "$line"; fi
+        done <<< "$report"
+        printf 'Run jaro doctor for details, or jaro -a ACCOUNT doctor for a named account.\n' ;;
+      *) printf 'Could not finish local checks. Run jaro doctor for details.\n' ;;
+    esac
+  fi
+  if (( setup )); then fail 'Install the missing tools before account setup.'; fi
+}
+
 main() {
   local prefix=${JARO_INSTALL_PREFIX:-${HOME:?HOME must be set}/.local}
-  local installed='' installed_base='' updating=0
+  local installed='' installed_base='' updating=0 setup=0
   while (( $# )); do
     case $1 in
+      --setup) setup=1; shift ;;
       --prefix)
         (( $# >= 2 )) || fail '--prefix needs an absolute directory'
         prefix=$2
@@ -56,12 +126,17 @@ main() {
         updating=1
         shift 2 ;;
       -h|--help)
-        printf 'Usage: bash install.sh [--prefix /absolute/path]\nDefault: %s (or JARO_INSTALL_PREFIX). No sudo is used.\n' "$HOME/.local"
+        printf 'Usage: bash install.sh [--prefix /absolute/path] [--setup]\nDefault: %s (or JARO_INSTALL_PREFIX). No sudo is used.\n' "$HOME/.local"
+        printf 'Use --setup to initialize a new mail directory and run the interactive account wizard.\n'
         return 0 ;;
       *) fail "Unknown option: $1 (use --help)" ;;
     esac
   done
   [[ $prefix == /* && $prefix != / ]] || fail 'Choose an absolute install prefix other than /'
+  if (( setup )); then
+    (( ! updating )) || fail 'Cannot combine --setup and --installed-version'
+    { : </dev/tty; } 2>/dev/null || fail '--setup needs an interactive terminal'
+  fi
   if (( updating )); then
     [[ $installed =~ ^([0-9]+\.[0-9]+\.[0-9]+)([-+][0-9A-Za-z.+-]+)?$ ]] ||
       fail 'Invalid installed version'
@@ -155,11 +230,11 @@ main() {
     published_launchers+=("$name")
     mv -fT -- "$asset" "$install_bin/$name"
   done
+  # Account setup is independent of the completed software installation.
+  runtime_switch_started=0
+  exec {lock_fd}<&-
   printf 'Installed Jaromail %s in %s\n' "$version" "$prefix"
-  if (( ! updating )); then
-    printf 'Add %s/bin to PATH, then run: jaro init\n' "$prefix"
-    printf 'Runtime tools are separate: zsh, fetchmail, msmtp, neomutt, notmuch, pinentry, wipe, mblaze.\n'
-  fi
+  if (( ! updating )); then onboard "$setup"; fi
 }
 
 main "$@"

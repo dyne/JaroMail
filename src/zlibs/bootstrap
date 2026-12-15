@@ -249,11 +249,9 @@ check_required_bins() {
 }
 
 ensure_gnupg_dir() {
-    { test -r $HOME/.gnupg/pubring.gpg } || {
-        ${=mkdir} $HOME/.gnupg
-        touch $HOME/.gnupg/pubring.gpg
-        touch $HOME/.gnupg/secring.gpg
-    }
+    # GnuPG manages its own keyring format.
+    local directory=${GNUPGHOME:-$HOME/.gnupg}
+    [[ -d "$directory" ]] || command mkdir -m 700 -p -- "$directory"
 }
 
 check_keyring() {
@@ -362,30 +360,30 @@ check_bin() {
         fetch)
             [[ $DRYRUN == 1 ]] && return 0
             check_required_bins pinentry fetchmail gpg
-            ensure_gnupg_dir
+            ensure_gnupg_dir || return 1
             check_keyring
             ;;
         send|smtp)
             check_required_bins pinentry gpg msmtp
-            ensure_gnupg_dir
+            ensure_gnupg_dir || return 1
             check_keyring
             ;;
         peek|open|compose|__empty|__unknown:*)
             ensure_mutt
             [[ "$cmd" = "peek" ]] && {
                 check_required_bins pinentry gpg
-                ensure_gnupg_dir
+                ensure_gnupg_dir || return 1
                 check_keyring
             }
             ;;
         passwd|askpass)
             check_required_bins pinentry gpg
-            ensure_gnupg_dir
+            ensure_gnupg_dir || return 1
             check_keyring
             ;;
         init|wizard)
             check_required_bins pinentry gpg
-            ensure_gnupg_dir
+            ensure_gnupg_dir || return 1
             check_keyring
             ;;
         serve)

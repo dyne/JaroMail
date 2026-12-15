@@ -48,7 +48,8 @@ export default defineConfig({
     sidebar: [
       { text: 'Jaromail', items: [
         { text: 'Documentation', link: '/' },
-        { text: 'Quick install', link: '/install' }
+        { text: 'Quick install', link: '/install' },
+        { text: 'Everyday workflows', link: '/workflows' }
       ] },
       { text: 'User manual', items: chapters.map(([slug, text]) => ({
         text, link: slug === 'index' ? '/manual/' : `/manual/${slug}`

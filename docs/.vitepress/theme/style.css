@@ -15,3 +15,22 @@
 .vp-doc table {
   max-width: 100%;
 }
+
+.jaro-home .vp-doc h1 {
+  font-size: clamp(2.5rem, 7vw, 4rem);
+  line-height: 1.1;
+  letter-spacing: -0.045em;
+}
+
+.jaro-home .vp-doc h1 + p {
+  color: var(--vp-c-brand-1);
+  font-size: 1.2rem;
+}
+
+.jaro-home .vp-doc video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1344 / 500;
+  border-radius: 8px;
+  background: #121a23;
+}

@@ -2,25 +2,35 @@
 
 cmd_init() {
     init_inbox || return $?
-    nm_setup
-    read_account
-    mblaze_setup
-    if [[ -r "$MAILDIRS/.envrc" ]]; then
+    nm_setup || return $?
+    read_account || return $?
+    mblaze_setup || return $?
+    if [[ -e "$MAILDIRS/.envrc" || -L "$MAILDIRS/.envrc" ]]; then
         warning "Cannot overwrite direnv conf: $MAILDIRS/.envrc"
         warning "Delete it manually if desired."
     else
-        cat <<EOF > "$MAILDIRS/.envrc"
-export JAROMAILDIR=$MAILDIRS
-export JAROWORKDIR=/usr/local/share/jaromail
-export NOTMUCH_CONFIG=$MAILDIRS/notmuch-config
-export MBLAZE=$MAILDIRS/.mblaze
-EOF
+        # direnv sources this file as shell code. Quote paths as literal values.
+        {
+            print -r -- "export JAROMAILDIR=${(qq)MAILDIRS}"
+            print -r -- "export JAROWORKDIR=${(qq)WORKDIR}"
+            print -r -- 'export NOTMUCH_CONFIG="$JAROMAILDIR/notmuch-config"'
+            print -r -- 'export MBLAZE="$JAROMAILDIR/.mblaze"'
+        } > "$MAILDIRS/.envrc" || return 1
+        if command -v direnv >/dev/null; then
+            act "Review .envrc in $MAILDIRS before running direnv allow there."
+        fi
     fi
-    command -v direnv >/dev/null || {
-        direnv allow
-        act "direnv configuration in .envrc"
-    }
-    notice "Initialization completed in $MAILDIRS"
+    notice "Mail directory initialized in $MAILDIRS"
+    local command_name
+    local -a reply missing=()
+    doctor_required_commands
+    for command_name in "${reply[@]}"; do
+        (( $+commands[$command_name] )) || missing+=("$command_name")
+    done
+    (( $+commands[mutt] || $+commands[neomutt] )) || missing+=("mutt or neomutt")
+    if (( ${#missing} )); then
+        warning "Missing mail tools: ${(j:, :)missing}. Run jaro doctor for details."
+    fi
 }
 
 fresh_mail_root() {
