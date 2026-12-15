@@ -30,7 +30,7 @@
 .jaro-home .vp-doc video {
   display: block;
   width: 100%;
-  aspect-ratio: 1344 / 500;
+  height: auto;
   border-radius: 8px;
   background: #121a23;
 }

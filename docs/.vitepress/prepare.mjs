@@ -83,6 +83,7 @@ for (const name of ['jaromail-manual.md', 'jaro.1.md']) {
   cpSync(join(docs, name), join(downloads, name))
 }
 cpSync(join(docs, 'Accounts'), join(downloads, 'Accounts'), { recursive: true })
+cpSync(join(docs, '.vitepress/media'), join(publicDir, 'media'), { recursive: true })
 cpSync(join(docs, '../build/install-release.sh'), join(publicDir, 'install.sh'))
 writeFileSync(join(content, 'jaromail.md'), '# jaromail(1)\n\nThe [complete manual](jaromail-manual.md) is the source of `jaromail(1)`. '
   + 'Read it [chapter by chapter](manual/index.md) or [download the manpage](/downloads/jaromail.1).\n')

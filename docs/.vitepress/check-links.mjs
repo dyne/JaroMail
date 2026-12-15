@@ -18,7 +18,7 @@ let checked = 0
 for (const page of pages) {
   const html = readFileSync(page, 'utf8')
   const url = new URL(base + page.slice(dist.length + 1), origin)
-  for (const match of html.matchAll(/\b(?:href|src)="([^"<>]+)"/g)) {
+  for (const match of html.matchAll(/\b(?:href|src|poster)="([^"<>]+)"/g)) {
     const target = new URL(match[1].replaceAll('&amp;', '&'), url)
     if (target.origin !== origin) continue
     if (!target.pathname.startsWith(base)) {

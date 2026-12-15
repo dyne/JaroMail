@@ -10,6 +10,8 @@
 **JaroMail keeps your email in local Maildir files.** Read it in NeoMutt,
 search years of conversations offline and decide what stays on the server.
 
+[Watch the JaroMail introduction (3:47)](https://dyne.org/JaroMail/#meet-jaromail)
+
 ## Quick install on Linux
 
 For x86_64 and ARM64, run this in a terminal.

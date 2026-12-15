@@ -1,0 +1,171 @@
+WEBVTT
+
+00:00.900 --> 00:06.467
+Twenty years of email. Every contract, every
+patch, every conversation.
+
+00:06.967 --> 00:09.567
+And all of it lives in somebody else's
+account.
+
+00:11.433 --> 00:17.000
+There's a sturdier way to do email. It runs in
+your terminal, and it keeps your mail at home.
+
+00:21.600 --> 00:24.767
+This is JaroMail, free software from Dyne.org.
+
+00:25.333 --> 00:29.867
+Jaromil wrote it, and he has run his own mail
+on it for about twenty years.
+
+00:30.167 --> 00:34.487
+The idea is simple: your email lives on your
+machine, as plain files,
+
+00:34.487 --> 00:36.133
+and you drive it from the keyboard.
+
+00:37.233 --> 00:44.000
+JaroMail doesn't reinvent email. It wires
+together tools Unix has trusted for decades.
+
+00:44.267 --> 00:47.033
+Fetchmail brings new messages down from your
+server.
+
+00:47.733 --> 00:53.067
+Each one is saved as a plain file in a
+Maildir, a format any mail program can read.
+
+00:53.633 --> 00:58.113
+You read and write in NeoMutt. msmtp sends.
+
+00:58.113 --> 01:03.933
+Notmuch indexes everything for search, and
+GnuPG signs and encrypts.
+
+01:04.500 --> 01:09.733
+And jaro is the glue: one command, on top of
+small, readable shell scripts.
+
+01:11.067 --> 01:12.300
+Now, the clever part.
+
+01:12.800 --> 01:15.167
+JaroMail sorts your mail by who sent it.
+
+01:15.433 --> 01:20.193
+People you know go to known. Strangers writing
+to you go to priv.
+
+01:20.193 --> 01:22.767
+Everything else waits in unsorted.
+
+01:23.633 --> 01:26.667
+So how does someone become known? You write to
+them.
+
+01:27.233 --> 01:32.233
+Every address you send mail to joins your
+whitelist, so their replies land at the top.
+
+01:33.133 --> 01:37.833
+No spam scores, no machine learning. You
+decide who gets your attention.
+
+01:39.133 --> 01:46.300
+Mailing lists get one line each, in a plain
+text file called Filters.txt.
+
+01:47.367 --> 01:53.367
+Run jaro update, and JaroMail also writes
+these rules as Sieve filters for your server,
+
+01:53.367 --> 01:55.967
+so your phone sees a tidy inbox too.
+
+01:57.600 --> 02:01.967
+Want to try it? On Debian or Ubuntu, install
+the tools it builds on.
+
+02:03.133 --> 02:06.367
+Then clone the repository and run make
+install.
+
+02:07.567 --> 02:12.100
+jaro init sets up your mail folder, with
+settings in plain text files.
+
+02:13.267 --> 02:18.433
+Put your address and your servers in
+Accounts/default.txt.
+
+02:19.033 --> 02:23.800
+By default, the keep option leaves your mail
+on the server, until you decide otherwise.
+
+02:24.667 --> 02:27.600
+Then run jaro fetch, and your mail comes home.
+
+02:29.700 --> 02:33.100
+From then on, it's one word: jaro.
+
+02:33.900 --> 02:38.733
+It opens the first folder with unread mail,
+starting with the people you know.
+
+02:39.700 --> 02:44.700
+Search runs locally, and it's fast: words,
+senders, dates.
+
+02:46.000 --> 02:48.240
+Offline? Write anyway.
+
+02:48.240 --> 02:52.667
+Replies wait in the outbox, and jaro send
+delivers them when you're back online.
+
+02:53.567 --> 02:58.667
+And on the road, jaro peek lets you browse the
+server without downloading a thing.
+
+03:00.033 --> 03:02.167
+Curious how it works? Open it.
+
+03:02.833 --> 03:06.273
+The jaro command is a few hundred lines of Z
+shell,
+
+03:06.273 --> 03:10.400
+and every feature lives in a small module you
+can read in one sitting.
+
+03:11.100 --> 03:15.400
+Even the sorting order is written down, right
+at the top of the filters module.
+
+03:16.767 --> 03:18.500
+Is it for you?
+
+03:18.967 --> 03:22.127
+If you live in a terminal, follow busy mailing
+lists,
+
+03:22.127 --> 03:25.900
+and want an archive that still opens in twenty
+years: yes.
+
+03:26.600 --> 03:31.367
+If you want something to point and click, it
+will feel spartan. That's by design.
+
+03:32.533 --> 03:35.967
+JaroMail is free software, under the GPL.
+
+03:36.533 --> 03:41.767
+The code and the full manual are on GitHub, at
+dyne/JaroMail.
+
+03:42.667 --> 03:43.833
+Bring your mail home.
