@@ -24,9 +24,15 @@ in `~/.local` without sudo and tells you which mail tools you still need.
 
 [Getting started](install.md) · [User manual](manual/index.md) · [Command reference](jaro.1.md)
 
+## Meet JaroMail
+
+<video controls playsinline preload="none" width="1920" height="1080" poster="/media/jaromail-pixel-v4.webp" aria-label="Introduction to JaroMail (3 minutes, 47 seconds)" src="/media/jaromail-pixel-v4.mp4">
+  <track kind="subtitles" srclang="en" label="English" src="./media/jaromail-pixel-v4.en.vtt">
+</video>
+
 ## Search your archive
 
-<video controls playsinline preload="none" poster="./workflows.png" aria-label="Search a local JaroMail archive and list the senders of workshop messages" src="./workflows.webm"></video>
+<video controls playsinline preload="none" width="1344" height="500" poster="./workflows.png" aria-label="Search a local JaroMail archive and list the senders of workshop messages" src="./workflows.webm"></video>
 
 [Read the demo transcript](workflows.md#search-your-archive) or try the
 commands with your own mail.
