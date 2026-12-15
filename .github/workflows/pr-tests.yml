@@ -124,8 +124,10 @@ jobs:
           fromTag: ${{ steps.baseline.outputs.tag }}
           additionalCommits: ${{ steps.baseline.outputs.additional }}
           majorList: breaking
+          minorList: feat
+          patchList: fix
           noNewCommitBehavior: current
-          noVersionBumpBehavior: patch
+          noVersionBumpBehavior: current
       - name: Validate the proposed release version
         env:
           CURRENT_VERSION: ${{ steps.baseline.outputs.tag }}
