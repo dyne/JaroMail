@@ -127,18 +127,31 @@ def reply(message_id, *, result=None, code=None):
 
 
 def serve(workdir, root):
-    store = mailstore_api.Mailstore(root)
+    changes = mail_changes.ChangeFeed(root)
+    store = mailstore_api.Mailstore(root, changes)
     jobs = jobs_api.Jobs({
         "index.refresh": lambda args: index_api.refresh(workdir, root, args),
+        mailstore_api.UNREAD_JOB: store.unread,
         **workflows_api.handlers(workdir, root),
         **local_api.handlers(workdir, root),
         **{kind: partial(transport_api.operation, workdir, root, kind) for kind in transport_api.KINDS},
     })
+    maintenance = jobs.handlers["maintenance"]
+
+    def observe_maintenance(args):
+        result = maintenance(args)
+        if args.get("op") == "deliver" and result.get("count") == 1:
+            changes.confirm_delivery(result["destination"])
+        return result
+
+    jobs.handlers["maintenance"] = observe_maintenance
     try:
         return serve_requests(workdir, root, store, jobs)
     finally:
-        store.close()
-        jobs.close()
+        try:
+            jobs.close()
+        finally:
+            store.close()
 
 
 def serve_requests(workdir, root, store, jobs):
@@ -189,6 +202,7 @@ if __name__ == "__main__":
     import filing_api
     import index_api
     import jobs_api
+    import mail_changes
     import mailstore_api
     import search_api
     import workflows_api

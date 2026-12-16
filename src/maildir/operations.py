@@ -55,6 +55,14 @@ def private_tree(name):
     return name in PRIVATE or name.startswith(".jaro-recovered-outbox-")
 
 
+def directory_stamp(info):
+    return (info.st_dev, info.st_ino, info.st_ctime_ns, info.st_mtime_ns)
+
+
+def folder_child(folder, child):
+    return child not in PARTS and (folder != "." or not private_tree(child))
+
+
 def folder_parts(name):
     if name == ".":
         return []
@@ -141,11 +149,7 @@ def inventory(fd, name=".", depth=0):
     with os.scandir(fd) as entries:
         for item in entries:
             child = item.name
-            if (
-                child in PARTS
-                or (name == "." and private_tree(child))
-                or not item.is_dir(follow_symlinks=False)
-            ):
+            if not folder_child(name, child) or not item.is_dir(follow_symlinks=False):
                 continue
             try:
                 sub = os.open(child, DIR, dir_fd=fd)
@@ -173,10 +177,18 @@ def occurrence(fd, box, part, name):
     return {"folder": box, "part": part, "name": name, "revision": revision(info)}
 
 
+def visible_message(entry):
+    return not entry.name.startswith(".") and entry.is_file(follow_symlinks=False)
+
+
+def maildir_flags(name):
+    return name.partition(":2,")[2].partition(",")[0]
+
+
 def part_messages(parent, box, part):
     with os.scandir(parent) as entries:
         for entry in entries:
-            if not entry.name.startswith(".") and entry.is_file(follow_symlinks=False):
+            if visible_message(entry):
                 try:
                     yield occurrence(parent, box, part, entry.name)
                 except FileNotFoundError:

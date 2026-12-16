@@ -22,7 +22,7 @@ import time
 WORKDIR = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(WORKDIR / "maildir"), str(WORKDIR / "api")]
 from index_api import refresh_command
-from operations import PARTS, PRIVATE, private_tree
+from operations import PARTS, PRIVATE, directory_stamp, private_tree
 
 HOST = "127.0.0.1"
 QUEUES = {"incoming", "outbox"}
@@ -65,8 +65,7 @@ def maildir_snapshot(root):
             if name in PARTS or (folder == root and (private_tree(name) or name in QUEUES)):
                 dirs.remove(name)
                 if name in ("cur", "new"):
-                    info = path.lstat()
-                    snapshot[path] = (info.st_ino, info.st_mtime_ns)
+                    snapshot[path] = directory_stamp(path.lstat())
     return snapshot
 
 

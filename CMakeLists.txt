@@ -266,7 +266,7 @@ install(FILES src/outbox/submission.py DESTINATION "${JARO_RUNTIME_DIR}/outbox")
 install(FILES src/filter/candidate.py DESTINATION "${JARO_RUNTIME_DIR}/filter")
 install(FILES src/profile/records.py src/profile/replay.py DESTINATION "${JARO_RUNTIME_DIR}/profile")
 install(FILES src/maildir/operations.py src/maildir/serve.py DESTINATION "${JARO_RUNTIME_DIR}/maildir")
-install(FILES src/api/stdio.py src/api/profile_api.py src/api/contact_api.py
+install(FILES src/api/stdio.py src/api/profile_api.py src/api/contact_api.py src/api/mail_changes.py
   src/api/mailstore_api.py src/api/filing_api.py src/api/search_api.py
   src/api/index_api.py src/api/jobs_api.py src/api/reconcile.py
   src/api/transport_api.py src/api/local_api.py

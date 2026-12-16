@@ -8,11 +8,13 @@ import json
 import importlib.util
 from unittest.mock import patch
 import os
+import re
 import select
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from threading import Event
 import time
 from types import SimpleNamespace
 import unittest
@@ -281,6 +283,348 @@ class Contracts(unittest.TestCase):
                 if cursor is None:
                     break
             self.assertEqual(names, {str(n) for n in range(300)})
+
+    def test_stdio_change_feed_maildir_and_worker_restart(self):
+        source, archive = self.md("Feed source"), self.md("Feed archive")
+        self.md("Feed untouched")
+        with self.stdio() as request:
+            self.assertIn("maildir.changes", request("capabilities", {})["result"]["methods"])
+            start = request("maildir.changes", {})["result"]
+            self.assertTrue(start["reset"])
+            self.assertEqual(request("maildir.changes", {"since": 0})["error"]["code"],
+                             "invalid_request")
+
+            def batch(previous, expected):
+                result = request("maildir.changes",
+                                 {"epoch": previous["epoch"], "since": previous["sequence"]})["result"]
+                self.assertFalse(result["reset"], result)
+                self.assertEqual({entry["folder"]: (entry["present"], entry["arrival"])
+                                  for entry in result["folders"]}, expected)
+                return result
+
+            batch(start, {})
+            (source / "tmp/mail").write_bytes(MSG)
+            batch(start, {})
+            (source / "tmp/mail").rename(source / "new/mail")
+            delivered = batch(start, {"Feed source": (True, "unknown")})
+            (source / "new/mail").rename(source / "cur/mail:2,S")
+            flagged = batch(delivered, {"Feed source": (True, "none")})
+            (source / "cur/mail:2,S").rename(archive / "new/mail")
+            moved = batch(flagged, {"Feed source": (True, "none"), "Feed archive": (True, "none")})
+            (archive / "new/mail").unlink()
+            deleted = batch(moved, {"Feed archive": (True, "none")})
+            self.md("Feed source/Nested")
+            created = batch(deleted, {"Feed source/Nested": (True, "unknown")})
+
+            source.rename(self.mail / "cache/replaced")
+            self.md("Feed source")
+            archive.rename(self.mail / "cache/removed")
+            replaced = batch(created, {"Feed source": (True, "unknown"),
+                                       "Feed source/Nested": (False, "none"),
+                                       "Feed archive": (False, "none")})
+            batch(replaced, {})
+            self.assertEqual(request("maildir.page", {"folder": "Feed source", "limit": 1})
+                             ["result"]["total"], 0)
+        with self.stdio() as request:
+            reset = request("maildir.changes",
+                            {"epoch": replaced["epoch"], "since": replaced["sequence"]})["result"]
+            self.assertTrue(reset["reset"])
+            self.assertNotEqual(reset["epoch"], replaced["epoch"])
+
+    def test_stdio_change_feed_native_delivery_provenance(self):
+        self.md("Native delivery")
+        with self.stdio() as request:
+            start = request("maildir.changes", {})["result"]
+            job = request("jobs.start", {"kind": "maintenance", "args": {
+                "op": "deliver", "request": {"destination": "Native delivery",
+                                             "data": base64.b64encode(MSG).decode("ascii")},
+            }})["result"]["job"]
+            deadline = time.monotonic() + 10
+            while True:
+                status = request("jobs.status", {"job": job})["result"]
+                if status["state"] != "running":
+                    break
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(.02)
+            self.assertEqual(status, {"state": "complete",
+                                      "result": {"destination": "Native delivery", "count": 1}})
+            result = request("maildir.changes", {"epoch": start["epoch"], "since": start["sequence"]})
+            self.assertEqual(result["result"]["folders"],
+                             [{"folder": "Native delivery", "present": True, "arrival": "confirmed"}])
+
+    def test_change_feed_idle_reads_no_messages_and_fallback_checks_metadata(self):
+        inbox = self.md("Metadata folder")
+        self.md("Quiet folder")
+        (inbox / "new/private-body").write_bytes(MSG)
+        with self.installed_mailstore() as (module, store):
+            change = module.mail_changes
+            with closing(change.ChangeFeed(self.mail)) as feed:
+                start = feed.since(None, 0)
+                self.assertEqual(start["mode"], "inotify")
+                with patch.object(change.os, "scandir", wraps=os.scandir) as scans, \
+                     patch.object(change.os, "open", wraps=os.open) as opens, \
+                     patch.object(change.os, "read", wraps=os.read) as reads:
+                    time.sleep(.05)
+                    self.assertEqual(feed.since(start["epoch"], start["sequence"])["folders"], [])
+                    scans.assert_not_called()
+                    opens.assert_not_called()
+                    reads.assert_called_once_with(feed.watcher.fd, change.READ_BYTES)
+
+            with patch.object(change, "Inotify", side_effect=OSError), \
+                 closing(change.ChangeFeed(self.mail)) as feed:
+                start = feed.since(None, 0)
+                self.assertEqual(start["mode"], "metadata")
+                (inbox / "new/private-body").rename(inbox / "cur/private-body:2,S")
+                os.utime(inbox / "new", ns=(1, 1))
+                fds = Path("/proc/self/fd")
+                scanned = []
+                scandir = os.scandir
+
+                def scan(fd):
+                    scanned.append((fds / str(fd)).resolve())
+                    return scandir(fd)
+
+                with patch.object(change.os, "scandir", side_effect=scan), \
+                     patch.object(change.os, "open", wraps=os.open) as opens:
+                    result = feed.since(start["epoch"], start["sequence"])
+                    self.assertEqual(result["folders"],
+                                     [{"folder": "Metadata folder", "present": True, "arrival": "unknown"}])
+                    self.assertTrue(all(path.name not in ("new", "cur", "tmp") for path in scanned))
+                    self.assertTrue(all(args[1] & os.O_DIRECTORY for args, _ in opens.call_args_list))
+
+    def test_change_feed_watcher_overflow_and_history_gap(self):
+        inbox = self.md("Overflow folder")
+        with self.installed_mailstore() as (module, store):
+            change = module.mail_changes
+            with patch.object(change, "MAX_HISTORY", 2), closing(change.ChangeFeed(self.mail)) as feed:
+                start = feed.since(None, 0)
+                write = inbox / "cur/fresh"
+                for n in range(3):
+                    write.write_bytes(MSG + str(n).encode("ascii"))
+                    feed.poll()
+                gap = feed.since(start["epoch"], 0)
+                self.assertTrue(gap["reset"])
+                self.assertEqual(gap["sequence"], 3)
+                self.assertEqual(feed.since(start["epoch"], 1)["folders"],
+                                 [{"folder": "Overflow folder", "present": True, "arrival": "none"}])
+                with patch.object(feed.watcher, "read",
+                                  return_value=change.EVENT.pack(-1, change.OVERFLOW, 0, 0)):
+                    overflow = feed.since(start["epoch"], 3)
+                self.assertTrue(overflow["reset"])
+                self.assertNotEqual(overflow["epoch"], start["epoch"])
+                write.unlink()
+                recovered = feed.since(overflow["epoch"], 0)
+                self.assertFalse(recovered["reset"])
+                self.assertEqual(recovered["folders"],
+                                 [{"folder": "Overflow folder", "present": True, "arrival": "none"}])
+
+    def test_change_feed_invalidates_ordered_generation_outside_visible_rows(self):
+        folder = "Watched order"
+        inbox = self.md(folder)
+        for name in ("a", "y", "z"):
+            (inbox / "new" / name).write_bytes(MSG)
+        self.md("Unaffected order")
+        with self.installed_mailstore() as (module, store):
+            store.changes = module.mail_changes.ChangeFeed(self.mail)
+            params = {"folder": folder, "limit": 1}
+            other = dict(params, folder="Unaffected order")
+            unrelated = store.ordered_page(other)["generation"]
+            page = store.ordered_page(params)
+            self.assertEqual(page["rows"][0]["name"], "z")
+            stamp = store.cursors[page["cursor"]].stamp
+            (inbox / "new/a").rename(inbox / "cur/a:2,S")
+            with patch.object(module, "directory_stamp", return_value=stamp):
+                with self.assertRaisesRegex(module.MailstoreApiError, "^inventory_expired$"):
+                    store.ordered_page(dict(params, cursor=page["cursor"]))
+                self.assertNotEqual(store.ordered_page(params)["generation"], page["generation"])
+            self.assertEqual(store.ordered_page(other)["generation"], unrelated)
+
+    def test_stdio_unread_counts_follow_settled_maildir_batches(self):
+        source, archive = self.md("Unread source"), self.md("Unread archive")
+        quiet = self.md("Unread quiet")
+        (quiet / "new/quiet").write_bytes(MSG)
+        folders = ["Unread source", "Unread archive", "Unread quiet"]
+
+        def verify(request, expected):
+            job = request("jobs.start", {"kind": "maildir.unread", "args": {"folders": folders}})["result"]["job"]
+            deadline = time.monotonic() + 10
+            while True:
+                status = request("jobs.status", {"job": job})["result"]
+                if status["state"] != "running":
+                    break
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(.01)
+            self.assertEqual(status["state"], "complete", status)
+            self.assertTrue(request("jobs.release", {"job": job})["result"]["released"])
+            counts = status["result"]["folders"]
+            self.assertEqual([row["folder"] for row in counts], folders)
+            for entry, wanted in zip(counts, expected):
+                name = entry["folder"]
+                if wanted is None:
+                    self.assertEqual(entry, {"folder": name, "error": {"code": "invalid_resource"}})
+                    continue
+                # The streaming native inventory is independent of the counted
+                # snapshot and supplies one record for each physical occurrence.
+                cursor, rows = None, []
+                while True:
+                    page = request("maildir.messages", {"folder": name, "cursor": cursor})["result"]
+                    rows.extend(page["rows"])
+                    cursor = page["cursor"]
+                    if cursor is None:
+                        break
+                seen = sum(bool(re.search(r":2,[^,]*S", row["name"])) for row in rows)
+                self.assertEqual((entry["total"], entry["unread"]), (len(rows), len(rows) - seen))
+                self.assertEqual((entry["total"], entry["unread"]), wanted)
+                ordered = request("maildir.page", {"folder": name, "limit": 16})["result"]
+                self.assertEqual(ordered["generation"], entry["generation"])
+                self.assertEqual(ordered["total"], entry["total"])
+            return counts
+
+        def poll(request, from_notice=None, *, reset=False):
+            args = ({"epoch": from_notice["epoch"], "since": from_notice["sequence"]}
+                    if from_notice is not None else {})
+            result = request("maildir.changes", args)["result"]
+            self.assertEqual(result["reset"], reset, result)
+            return result
+
+        with self.stdio() as request:
+            self.assertIn("maildir.unread", request("capabilities", {})["result"]["jobs"])
+            notice = poll(request, reset=True)
+            initial = verify(request, [(0, 0), (0, 0), (1, 1)])
+            for part, name in (("new", "dup"), ("cur", "dup"), ("cur", "dup:2,FS"),
+                               ("new", "seen:2,S"), ("cur", "extension:2,F,S-text")):
+                (source / part / name).write_bytes(MSG)
+            (source / "new/.hidden").write_bytes(MSG)
+            (source / "new/alias").symlink_to(quiet / "new/quiet")
+            os.mkfifo(source / "cur/pipe")
+            (source / "cur/nested").mkdir()
+            (source / "tmp/staged").write_bytes(MSG)
+            notice = poll(request, notice)
+            self.assertEqual([item["folder"] for item in notice["folders"]], ["Unread source"])
+            delivered = verify(request, [(5, 3), (0, 0), (1, 1)])
+            self.assertEqual(delivered[1:], initial[1:])
+            (source / "new/dup").rename(source / "cur/dup:2,S")
+            (source / "cur/dup:2,FS").rename(source / "cur/dup:2,F")
+            notice = poll(request, notice)
+            self.assertEqual([item["folder"] for item in notice["folders"]], ["Unread source"])
+            toggled = verify(request, [(5, 3), (0, 0), (1, 1)])
+            self.assertNotEqual(toggled[0]["generation"], delivered[0]["generation"])
+            (source / "cur/dup").rename(archive / "new/dup")
+            notice = poll(request, notice)
+            self.assertEqual([item["folder"] for item in notice["folders"]], folders[1::-1])
+            verify(request, [(4, 2), (1, 1), (1, 1)])
+            (source / "cur/dup:2,F").unlink()
+            (archive / "new/dup").unlink()
+            archive.rename(self.mail / "cache/unread-removed")
+            stale = poll(request, notice)
+            for cycle in range(65):
+                item = source / "new/gap"
+                if cycle % 2:
+                    item.unlink()
+                else:
+                    item.write_bytes(MSG)
+                notice = poll(request, notice)
+            poll(request, stale, reset=True)
+            final = verify(request, [(4, 2), None, (1, 1)])
+            self.assertEqual(final[2], initial[2])
+        with self.stdio() as request:
+            poll(request, notice, reset=True)
+            restarted = verify(request, [(4, 2), None, (1, 1)])
+            self.assertNotEqual(restarted[0]["generation"], final[0]["generation"])
+
+    def test_unread_cache_rescans_only_invalidated_folders(self):
+        with self.installed_mailstore() as (module, store):
+            change = module.mail_changes
+            for mode in ("inotify", "metadata"):
+                with self.subTest(mode=mode):
+                    source_name, quiet_name = f"Source {mode}", f"Quiet {mode}"
+                    params = {"folders": [source_name, quiet_name]}
+                    source, quiet = self.md(source_name), self.md(quiet_name)
+                    (quiet / "cur/message").write_bytes(MSG)
+                    watcher = change.Inotify
+                    def inotify():
+                        if mode == "metadata":
+                            raise OSError("fixture: watcher unavailable")
+                        return watcher()
+
+                    with patch.object(change, "Inotify", side_effect=inotify), \
+                         closing(change.ChangeFeed(self.mail)) as feed, \
+                         patch.object(store, "scan_unread", wraps=store.scan_unread) as scan:
+                        store.changes = feed
+                        baseline = feed.since(None, 0)
+                        self.assertEqual(baseline["mode"], mode)
+                        initial = store.unread(params)["folders"]
+                        self.assertEqual(scan.call_count, 2)
+                        scan.reset_mock()
+                        self.assertEqual(store.unread(params)["folders"], initial)
+                        scan.assert_not_called()
+                        (quiet / "index-metadata").touch()
+                        os.utime(quiet, ns=(1, 1))
+                        (source / "new/mail").write_bytes(MSG)
+                        os.utime(source / "new", ns=(1, 1))
+                        notice = feed.since(baseline["epoch"], baseline["sequence"])
+                        self.assertEqual([row["folder"] for row in notice["folders"]], [source_name])
+                        updated = store.unread(params)["folders"]
+                        self.assertEqual(scan.call_count, 1)
+                        self.assertEqual([row["unread"] for row in updated], [1, 1])
+                        self.assertNotEqual(updated[1]["generation"], initial[1]["generation"])
+                        for row in updated:
+                            page = store.ordered_page({"folder": row["folder"], "limit": 1})
+                            self.assertEqual(row["generation"], page["generation"])
+                        scan.reset_mock()
+                        self.assertEqual(store.unread(params)["folders"], updated)
+                        scan.assert_not_called()
+                        if mode == "inotify":
+                            with patch.object(feed.watcher, "read",
+                                              return_value=change.EVENT.pack(-1, change.OVERFLOW, 0, 0)):
+                                self.assertTrue(feed.since(notice["epoch"], notice["sequence"])["reset"])
+                            one = store.unread({"folders": [source_name]})["folders"][0]
+                            self.assertEqual(scan.call_count, 1)
+                            self.assertEqual(one["unread"], 1)
+                            self.assertNotEqual(one["generation"], updated[0]["generation"])
+
+    def test_unread_job_rejects_racing_change_without_holding_request_loop(self):
+        runtime = PREFIX / "share/jaromail/api"
+        with patch.object(sys, "path", [str(runtime), *sys.path]):
+            from jobs_api import Jobs
+
+        inbox = self.md("Racing unread")
+        source = inbox / "new/message"
+        source.write_bytes(MSG)
+        with self.installed_mailstore() as (module, store), \
+             closing(Jobs({module.UNREAD_JOB: store.unread})) as jobs:
+            store.changes = module.mail_changes.ChangeFeed(self.mail)
+            initial = store.operation("maildir.changes", {})
+            entered, release = Event(), Event()
+            scan = store.scan_unread
+
+            def blocked(parts):
+                entered.set()
+                if not release.wait(5):
+                    raise TimeoutError("fixture scan was not released")
+                return scan(parts)
+
+            params = {"kind": module.UNREAD_JOB, "args": {"folders": ["Racing unread"]}}
+            with patch.object(store, "scan_unread", side_effect=blocked), \
+                 ThreadPoolExecutor(max_workers=1) as unrelated:
+                job = jobs.start(params)["job"]
+                try:
+                    self.assertTrue(entered.wait(5))
+                    self.assertEqual(jobs.status({"job": job}), {"state": "running"})
+                    poll = unrelated.submit(store.operation, "maildir.changes",
+                                            {"epoch": initial["epoch"], "since": initial["sequence"]})
+                    self.assertEqual(poll.result(timeout=2)["folders"], [])
+                    other = jobs.start(params)["job"]
+                    jobs.records[other][0].result(timeout=2)
+                    self.assertEqual(jobs.status({"job": other})["result"]["folders"][0]["error"]["code"],
+                                     "busy")
+                    source.rename(inbox / "cur/message:2,S")
+                finally:
+                    release.set()
+                    jobs.records[job][0].result(timeout=5)
+                self.assertEqual(jobs.status({"job": job})["result"]["folders"][0]["error"]["code"],
+                                 "inventory_expired")
+            self.assertEqual(store.unread(params["args"])["folders"][0]["unread"], 0)
 
     def test_stdio_ordered_maildir_pages_match_mobile_order(self):
         flags = ("", "F", "S", "RS")

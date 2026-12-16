@@ -64,8 +64,7 @@ def apply(root, action, destination, item):
         if not matches(src, item):
             return "stale"
         if action in ("read", "unread", "flag", "unflag"):
-            suffix = item["name"].partition(":2,")[2].partition(",")[0]
-            flags = set(suffix) & native.STANDARD_FLAGS
+            flags = set(native.maildir_flags(item["name"])) & native.STANDARD_FLAGS
             change = "S" if action in ("read", "unread") else "F"
             if action in ("read", "flag"):
                 flags.add(change)
