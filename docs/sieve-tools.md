@@ -83,7 +83,7 @@ Without a Sieve prefix, CMake builds the existing application helpers. The
 standalone `make sieve-tools` target builds the pinned compiler, simulation
 tool, binary dumper and upstream Maildir frontend against the supplied
 development installation. The private runtime includes the compiler, binary
-dumper and JaroMail's Maildir adapter.
+dumper and jaromail's Maildir adapter.
 
 ```sh
 SIEVE_DEPS_PREFIX=/absolute/private/development-prefix make sieve-tools

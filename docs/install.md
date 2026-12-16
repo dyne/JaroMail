@@ -1,9 +1,9 @@
-# Install JaroMail
+# Install jaromail
 
 ## Quick install on Linux
 
 ```bash
-curl -fsSL https://dyne.org/JaroMail/install.sh | bash
+curl -fsSL https://dyne.org/jaromail/install.sh | bash
 ```
 
 The installer selects the latest stable x86_64 or ARM64 package, checks
@@ -15,7 +15,7 @@ For **guided setup**, use this variant once the mail tools are available.
 It starts the account wizard in your terminal after installation.
 
 ```bash
-curl -fsSL https://dyne.org/JaroMail/install.sh | bash -s -- --setup
+curl -fsSL https://dyne.org/jaromail/install.sh | bash -s -- --setup
 ```
 
 Guided setup uses `$JAROMAILDIR` or defaults to `$HOME/Mail`. It initializes
@@ -55,7 +55,7 @@ If needed, add the export to your shell profile for future sessions.
 ## Initialize your mail directory
 
 For a fresh account, set the mail directory explicitly. Without an existing
-profile or an explicit selection, JaroMail can use the current directory.
+profile or an explicit selection, jaromail can use the current directory.
 
 ```sh
 export JAROMAILDIR="$HOME/Mail"
@@ -85,17 +85,17 @@ jaro open
 
 For another identity, select a different root with `JAROMAILDIR`. Keep that
 export in your shell profile if you use a custom path. Continue with
-[everyday workflows](workflows.md) or the [configuration guide](https://dyne.org/JaroMail/manual/configuration.html).
+[everyday workflows](workflows.md) or the [configuration guide](https://dyne.org/jaromail/manual/configuration.html).
 
 ## Inspect the installer or choose a prefix
 
 ```bash
-curl -fsSL https://dyne.org/JaroMail/install.sh -o install-jaromail.sh
+curl -fsSL https://dyne.org/jaromail/install.sh -o install-jaromail.sh
 less install-jaromail.sh
 bash install-jaromail.sh --prefix "$HOME/.local"
 ```
 
-[Installer source](https://github.com/dyne/JaroMail/blob/HEAD/build/install-release.sh) · [Download packages](https://github.com/dyne/JaroMail/releases/latest) · [Verify release provenance](releases.md#automatic-releases)
+[Installer source](https://github.com/dyne/jaromail/blob/HEAD/build/install-release.sh) · [Download packages](https://github.com/dyne/jaromail/releases/latest) · [Verify release provenance](releases.md#automatic-releases)
 
 ## Update an existing Linux installation
 
@@ -116,7 +116,7 @@ predates the software updater, run the installation one-liner above once.
 
 ## Build from source and other platforms
 
-The manual's [Setup chapter](https://dyne.org/JaroMail/manual/setup.html) covers CMake builds and the
+The manual's [Setup chapter](https://dyne.org/jaromail/manual/setup.html) covers CMake builds and the
 historical Apple/OSX installation. [Builds & releases](releases.md) documents
 prefix overrides, system installation and packaging. See
 [optional integrations](optional-integrations.md) for the status of platform

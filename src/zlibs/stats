@@ -1,6 +1,6 @@
 #!/usr/bin/env zsh
 #
-# Jaro Mail, your humble and faithful electronic postman
+# jaromail, your humble and faithful electronic postman
 #
 # a tool to easily and privately handle your e-mail communication
 #
@@ -149,7 +149,7 @@ EOF
 
     cat <<EOF > $table
 <table >
-	<caption>Jaro Mail weekly statistics</caption>
+	<caption>jaromail weekly statistics</caption>
 	<thead>
 		<tr>
 		<td></td>

@@ -3,16 +3,16 @@
 .\"
 .TH "jaromail" "1" "" "" ""
 .SH jaromail(1) \[en] self\-sovereign e\-mail management
-Jaro Mail is an integrated suite of interoperable tools to manage
-e\-mail communication in a private and efficient way, without relying
-too much on on\-line services, in fact encouraging users to store their
-email locally.
+jaromail is an integrated suite of interoperable tools to manage e\-mail
+communication in a private and efficient way, without relying too much
+on on\-line services, in fact encouraging users to store their email
+locally.
 .PP
 Rather than reinventing the wheel, this suite reuses existing free and
 open source tools and protocols and is mainly targeted for GNU/Linux/BSD
 desktop usage.
 .PP
-This manual illustrates the usage of Jaro Mail.
+This manual illustrates the usage of jaromail.
 The newest version of this manual is made available on \c
 .UR http://files.dyne.org/jaromail/jaromail-manual.pdf
 .UE \c
@@ -66,14 +66,14 @@ consistent way to operate e\-mail communication with tools that are
 available on most platforms and can be as well used remotely over a
 secure shell connection.
 .PP
-Jaro Mail aims to facilitate the task of downloading and storing e\-mail
+jaromail aims to facilitate the task of downloading and storing e\-mail
 archives off\-line in a way that they can be still accessible in more
 than 10 years time and independently of any software.
 Nowadays many users have the habit of keeping all their e\-mails on
 servers, accessing them through an often clumsy web interface, while
 downloading them can free space and improve their privacy.
 .SS Architecture
-JaroMail is a usable terminal interface that easily sets up and
+jaromail is a usable terminal interface that easily sets up and
 integrates the following components to manage large e\-mail folders
 locally:
 .PP
@@ -282,7 +282,7 @@ For example, missing account configuration suggests
 and a held queue suggests \f[CR]jaro outbox list\f[R].
 Read the recovery instructions before retrying any held item.
 .PP
-After installing Jaromail and its required mail tools, a short setup
+After installing jaromail and its required mail tools, a short setup
 flow is:
 .IP
 .EX
@@ -452,9 +452,9 @@ To install the following programs need to be installed:
 fetchmail msmtp neomutt direnv mblaze pinentry wipe notmuch alot
 .EE
 .PP
-The full abook 0.6.2 source is bundled and built with Jaromail, using
+The full abook 0.6.2 source is bundled and built with jaromail, using
 wide\-character ncurses and GNU readline.
-Installed Jaromail selects its private
+Installed jaromail selects its private
 \f[CR]share/jaromail/bin/abook\f[R], leaving any system abook untouched.
 Source provenance and customization instructions are in
 \f[CR]vendor/abook/README.md\f[R].
@@ -503,8 +503,8 @@ a pre\-built universal binary from our download zone on \c
 .UR http://files.dyne.org/jaromail/binary
 .UE \c
 .PP
-One can simply drag JaroMail into Applications.
-When started JaroMail opens a Terminal window preconfigured with its
+One can simply drag JaroMail.app into Applications.
+When started jaromail opens a Terminal window preconfigured with its
 environment, to activate it for any terminal add this to
 \[ga]\[ti]/.profile\[ga]:
 .PP
@@ -519,12 +519,11 @@ to the directory and init the environment:
 .PP
 \f[CR]jaro init\f[R]
 .PP
-Every installation of Jaro Mail is fully reentrant, meaning the
-directory where it gets initialised contains all maildirs,
-configurations, filters, whitelist, addressbooks and other necessary
-files.
+Every installation of jaromail is fully reentrant, meaning the directory
+where it gets initialised contains all maildirs, configurations,
+filters, whitelist, addressbooks and other necessary files.
 .PP
-A single user can have multiple Jaro Mail folders on the same system to
+A single user can have multiple jaromail folders on the same system to
 permit the complete separation of E\-Mail identities.
 .PP
 If called from outside the installation directory, the \f[B]jaro\f[R]
@@ -535,7 +534,7 @@ that, i.e:
 .PP
 \f[CR]export JAROMAILDIR=$HOME/OtherIdentities/Luther/Mail\f[R]
 .SS Configuration
-The place where Jaro Mail is initialized, its folder contains all
+The place where jaromail is initialized, its folder contains all
 configuration files.
 .PP
 From now own, we will call this place the \f[B]MAILDIR\f[R].
@@ -543,7 +542,7 @@ From now own, we will call this place the \f[B]MAILDIR\f[R].
 Configurations are in readable plain text files that can be edited using
 any editor.
 Inside them there are comments to explain the settings: all comment
-lines start by \[aq]#\[aq] and will be ignored by JaroMail.
+lines start by \[aq]#\[aq] and will be ignored by jaromail.
 .PP
 The most important files to start configuring are:
 .IP \[bu] 2
@@ -619,7 +618,7 @@ Invalid or incomplete input leaves no new account file or staging file.
 Type names normally at the prompts; do not add the account\-file quotes
 yourself.
 .SS Organization
-One of the main goals for Jaro Mail is to organize the e\-mail workflow
+One of the main goals for jaromail is to organize the e\-mail workflow
 so that one\[aq]s attention is dedicated to important communications,
 rather than being constantly distracted by various degrees of spam and
 the need to weed it out of the mailbox.
@@ -629,8 +628,8 @@ from known people and the rest.
 .SS Folders
 First lets start with a categorization of the standard maildirs and a
 brief description for each.
-This information is \f[B]very important\f[R] to understand how Jaro Mail
-works: these maildirs are standard in Jaro Mail, here they are listed in
+This information is \f[B]very important\f[R] to understand how jaromail
+works: these maildirs are standard in jaromail, here they are listed in
 order of priority
 .PP
 .TS
@@ -704,7 +703,7 @@ communication channels and at the same time constantly able to tweak the
 setup in an easy way.
 .PP
 To whitelist an address is sufficient to send it an e\-mail: at the
-moment the message is sent Jaro Mail will remember the destination
+moment the message is sent jaromail will remember the destination
 address and prioritize all messages coming back from it.
 This we call implicit whitelisting.
 .PP
@@ -780,7 +779,7 @@ From: To: Cc:
 T}
 .TE
 .SS Workflow
-This section goes through a scenario of simple usage for Jaro Mail
+This section goes through a scenario of simple usage for jaromail
 .SS Fetch and read your mail at home
 IMAP inspection and automatic folder discovery obey the account\[cq]s
 transport and certificate policy.
@@ -841,7 +840,7 @@ hexadecimal delimiter escapes
 .UE \c
 \ preserve embedded quotes along with spaces and backslashes.
 .PP
-As you acces your computer where Jaro Mail has been configured, you can
+As you acces your computer where jaromail has been configured, you can
 open a Terminal and type:
 .IP
 .EX
@@ -854,7 +853,7 @@ If you have configured \f[B]fetchall\f[R] among the imap account
 options, then will delete them from the server, freeing online space.
 .PP
 If you have configured the \f[B]keep\f[R] option, which is the default,
-Jaro Mail will only download the email that you have not yet read and in
+jaromail will only download the email that you have not yet read and in
 any case it won\[aq]t delete anything from the server.
 Remove the \f[B]keep\f[R] option to delete on the server all emails that
 are downloaded.
@@ -871,7 +870,7 @@ ascending order they are listed in that configuration file..
 From there on, pressing \f[B]=\f[R] or \f[B]c\f[R] you can change to
 other folders and your \f[B]unsorted\f[R] mails.
 .SS Browse and archive a remote IMAP account
-The IMAP terminal uses an account you\[cq]ve configured in Jaro Mail.
+The IMAP terminal uses an account you\[cq]ve configured in jaromail.
 From your system shell, run \f[CR]jaro \-a ACCOUNT imap shell\f[R],
 replacing \f[CR]ACCOUNT\f[R] with the account name.
 It uses the account\[cq]s login, credential store, and TLS settings.
@@ -897,7 +896,7 @@ To archive the current mailbox, type
 \f[CR]download . \-\-output mailbox.tar.gz\f[R].
 Add \f[CR]\-\-recursive\f[R] to include descendants.
 Allow space for the raw messages, the archive, and its inventory.
-The output goes in the local directory where you started Jaro Mail.
+The output goes in the local directory where you started jaromail.
 .IP \[bu] 2
 If the download stops, keep the hidden
 \f[CR].mailbox.tar.gz.incomplete\f[R] directory.
@@ -1011,9 +1010,9 @@ command:
 jaro send
 .EE
 .PP
-Jaro Mail processes eligible outbox messages one by one.
-After the SMTP server accepts a message, Jaro Mail saves an exact copy
-in \f[B]sent\f[R] before removing the queued original.
+jaromail processes eligible outbox messages one by one.
+After the SMTP server accepts a message, jaromail saves an exact copy in
+\f[B]sent\f[R] before removing the queued original.
 Open that folder with \f[B]jaro open sent\f[R].
 .SS Delivery state and interrupted sends
 Normal SMTP sending keeps a private recovery journal in
@@ -1027,7 +1026,7 @@ Moving a message from \f[CR]new\f[R] to \f[CR]cur\f[R] or changing its
 Maildir flags preserves the ID; editing its contents after an attempt
 causes a hold.
 .PP
-Before invoking SMTP, Jaro Mail persists an \f[CR]inflight\f[R] record.
+Before invoking SMTP, jaromail persists an \f[CR]inflight\f[R] record.
 It records \f[CR]accepted\f[R] after a successful SMTP result, before
 saving to \f[B]sent\f[R] or removing the queue entry.
 Repeating \f[B]jaro send\f[R] for an accepted message finishes that
@@ -1088,7 +1087,7 @@ transport, and works without the usual mail applications.
 It is a best\-effort view; another sender can change the queue while it
 is being inspected.
 Close editors and stop other outbox writers before a recovery action;
-the exclusive outbox lock coordinates Jaromail senders, not external
+the exclusive outbox lock coordinates jaromail senders, not external
 editors.
 .PP
 .TS
@@ -1224,7 +1223,7 @@ delivery.
 Bare \f[B]jaro outbox\f[R] still opens the Maildir in Mutt, and
 \f[B]jaro queue\f[R] still reads a message from stdin.
 .SS Write a new email from the commandline
-Jaro Mail supports a lot of commandline operations based on stdin/stdout
+jaromail supports a lot of commandline operations based on stdin/stdout
 pipes, which makes it pretty easy to use in scripts that send emails and
 attachments.
 .PP
@@ -1292,7 +1291,7 @@ you are not able to download because of its size.
 The peek command will automatically open the INBOX, but also other
 remote imap folders can be specified, like for instance \f[B]priv\f[R]
 or \f[B]unsorted\f[R] if whitelisting is also setup server\-side (the
-sieve filters generated by Jaro Mail need to be uploaded on the server).
+sieve filters generated by jaromail need to be uploaded on the server).
 To have a list of imap folders on the server a command is also
 available:
 .IP
@@ -1311,7 +1310,7 @@ for later reference, for instance in a folder keeping messages that need
 to be remembered and that will constitute a kind of TODO list (a\[aq]la
 GTD).
 .PP
-Jaro Mail implements such functionalities: by pressing the [ \f[B]F\f[R]
+jaromail implements such functionalities: by pressing the [ \f[B]F\f[R]
 ] key (uppercase) one can flag an email, which will turn bright\-green
 in the index.
 In addition to that there is a folder called \f[B]remember/\f[R] where
@@ -1397,7 +1396,7 @@ T}
 .SS Searching
 Searching across all your emails it is as important as demanding of a
 task.
-Jaro Mail implements it using \c
+jaromail implements it using \c
 .UR https://notmuchmail.org/
 Notmuch
 .UE \c
@@ -1408,7 +1407,7 @@ Xapian
 \ search engine, completely relying on local computations made on your
 machine, there is no data at all being communicated on\-line.
 .PP
-To index and tag all your emails that are locally archived in Jaro Mail
+To index and tag all your emails that are locally archived in jaromail
 use:
 .IP
 .EX
@@ -1767,7 +1766,7 @@ One of them is that if one runs a long operation to see its result and
 forgets to save it also on a file (i.e.\ using tee) the operation needs
 to be re\-run and saved.
 .PP
-Jaro Mail helps the user to \f[B]replay\f[R] the last output print by
+jaromail helps the user to \f[B]replay\f[R] the last output print by
 saving it everytime in its own cache.
 Replay can also save per\-command outputs so that long pipe chains can
 be repeated selectively by naming the command.
@@ -1847,8 +1846,8 @@ also in the domain of the search commands.
 The allow, block, and custom lists share
 \f[CR]$JAROMAILDIR/contacts.sqlite\f[R].
 Every account using that directory shares the same contacts.
-A different JaroMail directory has its own store.
-On first use, JaroMail imports any legacy text addressbooks and leaves
+A different jaromail directory has its own store.
+On first use, jaromail imports any legacy text addressbooks and leaves
 the input files in place.
 .PP
 \f[CR]jaro abook\f[R] edits the default allow list.
@@ -1859,7 +1858,7 @@ Incoming mail uses the allow membership when a sender belongs to both
 allow and block.
 Tab completion searches allow and custom lists.
 .PP
-To quickly dump to the console all names and addresses in the Jaro Mail
+To quickly dump to the console all names and addresses in the jaromail
 addressbook, one can use the \f[B]list\f[R] command
 .IP
 .EX
@@ -1875,7 +1874,7 @@ jaro addr dyne
 .PP
 will list all addresses containing \[aq]dyne\[aq] in the allow list.
 .SS Address lists
-Jaro Mail handles lists of addresses as plain text files or streams with
+jaromail handles lists of addresses as plain text files or streams with
 entries formatted as \[aq]\f[I]Name <email>\f[R]\[aq] and newline
 terminated.
 This simple format conforms (or is normalized to) the RFC822 standard
@@ -2082,7 +2081,7 @@ Enable Pigeonhole for delivery, for example through Dovecot LMTP after
 Postfix, and make the source active for the recipient.
 Each host compiles the script with its own runtime and required
 extensions.
-JaroMail\[cq]s Linux shared\-runtime package and the independent
+jaromail\[cq]s Linux shared\-runtime package and the independent
 Dovecot/Pigeonhole 2.4.5 LMTP fixture were qualified together.
 The server controls its mailbox layout and may add delivery headers.
 A server with a different version or set of extensions needs its own
@@ -2175,10 +2174,10 @@ JAROMAILDIR=\[dq]$HOME/Mail\[dq] jaro snapshot create /media/backup/mail\-2026\-
 jaro snapshot verify /media/backup/mail\-2026\-11\-11
 .EE
 .PP
-Stop Jaromail delivery/sending, Mutt and every other writer before
+Stop jaromail delivery/sending, Mutt and every other writer before
 creating a snapshot.
 Keep them stopped until creation finishes.
-Jaromail checks source identity, size, timestamps, names and content
+jaromail checks source identity, size, timestamps, names and content
 again during capture, but cannot lock external MUAs or provide a live
 filesystem snapshot.
 A change it detects fails the capture.
@@ -2217,7 +2216,7 @@ Missing or modified bytes and malformed/traversing manifest paths fail
 verification.
 It provides corruption detection, not authentication against someone
 able to rewrite both the artifact and its hashes.
-Verification neither initializes Jaromail nor contacts a server.
+Verification neither initializes jaromail nor contacts a server.
 .PP
 On a read, write, sync or detected\-change failure, or a handled
 interruption, creation returns nonzero and removes its
@@ -2363,7 +2362,7 @@ We love to keep our own email private, this is how jaromail does it.
 Our MUA (Mutt), MTA (Fetchmail) and SMTP (msmtp) require the user to
 input account passwords every time they run, jeopardizing their secrecy.
 .PP
-Jaromail saves and provides passwords to these components without saving
+jaromail saves and provides passwords to these components without saving
 them on the filesystem in clear: they are stored securely through \c
 .UR https://www.passwordstore.org/
 password\-store
@@ -2373,14 +2372,14 @@ We save All passwords in the \f[CR]$HOME/.password\-store\f[R] GPG
 encrypted database under the \f[CR]email/\f[R] path followed by the main
 account email.
 .SS Secure storage
-Jaromail is fully compatible with \f[B]Tomb, the Crypto Undertaker\f[R]
+jaromail is fully compatible with \f[B]Tomb, the Crypto Undertaker\f[R]
 [2] another Dyne.org softwareto manage encrypted volumes.
 .PP
-Using a light combination of scripts between Jaromail and Tomb is
+Using a light combination of scripts between jaromail and Tomb is
 possible to achieve a strong level of personal security, definitely
 above the average.
 .PP
-In particular, Jaro Mail does not needs system\-wide installation, but
+In particular, jaromail does not needs system\-wide installation, but
 can be installed and used in a way that makes it totally self\-contained
 and transportable across systems inside a Tomb.
 .SS Anonymous emails
@@ -2396,7 +2395,7 @@ type the special sender address \f[CR]anon\[at]mixmaster\f[R] and press
 .SS Shell environment
 .SS Zsh commandline completion
 For Zsh users out there there is a completion recipe that can facilitate
-the use of Jaro Mail by adding tab completion on the console terminal:
+the use of jaromail by adding tab completion on the console terminal:
 commands and accounts will be listed and completed automatically just
 like with other commands.
 .PP
@@ -2405,7 +2404,7 @@ To activate the completion move the file
 completions, typically that is
 \f[B]/usr/share/zsh/vendor\-completions\f[R].
 .SS Quickly send a file via email on Apple/OSX
-To right\-click on a file and send it via email attach using Jaro Mail
+To right\-click on a file and send it via email attach using jaromail
 you must create a \[dq]Service\[dq] using the application
 \[dq]Automator\[dq].
 It is fairly simple:
@@ -2433,8 +2432,8 @@ on run {input, parameters}
 end run
 .EE
 .PP
-Now Save the new service (you can name it \[dq]Send file via Jaro
-Mail\[dq]) and when you will right click on a file, in the submenu
+Now Save the new service (you can name it \[dq]Send file via
+jaromail\[dq]) and when you will right click on a file, in the submenu
 \[dq]Services\[dq] you will find the option you just scripted, which
 will open a Terminal asking you the email address, while the file will
 be already configured as attach.

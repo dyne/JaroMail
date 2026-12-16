@@ -4,7 +4,7 @@
 the adjacent `dyne/vite-theme` repository at commit
 `c485943e103fc1e7a50c6f45853d190f16f57583`.
 
-The package is committed so a clean Jaromail checkout can build without an
+The package is committed so a clean jaromail checkout can build without an
 adjacent theme checkout or a registry publication. npm's lockfile records its
 integrity. The implementation is MIT, fonts SIL OFL 1.1, and the included Dyne
 marks CC BY-SA 4.0; the package retains LICENSE and NOTICE.md.

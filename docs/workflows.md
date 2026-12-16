@@ -21,7 +21,7 @@ Subject: Summer gathering in Amsterdam
 ```
 
 Replace `workshop` with a subject you remember. If you copied messages into
-Maildir outside JaroMail, run `jaro index` first to update the local search index.
+Maildir outside jaromail, run `jaro index` first to update the local search index.
 
 ## Inspect a remote mailbox
 

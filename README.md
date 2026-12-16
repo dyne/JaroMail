@@ -7,24 +7,24 @@
      88~ooooooooooooooooooooooooooooooooooooooooooooooooooooo
     odP    your humble and faithful electronic postman
 
-**JaroMail keeps your email in local Maildir files.** Read it in NeoMutt,
+**jaromail keeps your email in local Maildir files.** Read it in NeoMutt,
 search years of conversations offline and decide what stays on the server.
 
-[Watch the JaroMail introduction (3:47)](https://dyne.org/JaroMail/#meet-jaromail)
+[Watch the jaromail introduction (3:47)](https://dyne.org/jaromail/#meet-jaromail)
 
 ## Quick install on Linux
 
 For x86_64 and ARM64, run this in a terminal.
 
 ```bash
-curl -fsSL https://dyne.org/JaroMail/install.sh | bash
+curl -fsSL https://dyne.org/jaromail/install.sh | bash
 ```
 
 The installer verifies the release checksum and installs under `~/.local`
 without sudo. It lists missing tools and shows how to put `jaro` on your
 `PATH`. Install the missing packages before setting up mail.
 
-[Getting started](https://dyne.org/JaroMail/install.html) · [Manual](https://dyne.org/JaroMail/manual/) · [Command reference](https://dyne.org/JaroMail/jaro.1.html) · [Linux downloads](https://github.com/dyne/JaroMail/releases/latest)
+[Getting started](https://dyne.org/jaromail/install.html) · [Manual](https://dyne.org/jaromail/manual/) · [Command reference](https://dyne.org/jaromail/jaro.1.html) · [Linux downloads](https://github.com/dyne/jaromail/releases/latest)
 
 ## Set up your first account
 
@@ -53,14 +53,14 @@ Use `jaro update` to install a newer stable release.
 
 ## Search your archive offline
 
-![JaroMail terminal counting two workshop messages, listing their senders and finding Ada's subjects](docs/workflows.png)
+![jaromail terminal counting two workshop messages, listing their senders and finding Ada's subjects](docs/workflows.png)
 
 ```sh
 jaro search subject:workshop | jaro headers
 jaro search from:ada | jaro extract stdin from
 ```
 
-[Watch the terminal demo](https://dyne.org/JaroMail/#search-your-archive) · [Try the workflows](docs/workflows.md)
+[Watch the terminal demo](https://dyne.org/jaromail/#search-your-archive) · [Try the workflows](docs/workflows.md)
 
 ## What you can do
 
@@ -74,10 +74,10 @@ jaro search from:ada | jaro extract stdin from
 ## Architecture
 
 Zsh connects Fetchmail for incoming mail, msmtp for sending, NeoMutt for
-reading and Notmuch for indexing. Messages stay in Maildir. JaroMail bundles
+reading and Notmuch for indexing. Messages stay in Maildir. jaromail bundles
 abook for contacts and ships a private Pigeonhole runtime in its Linux releases.
 
-[Architecture](https://dyne.org/JaroMail/manual/architecture.html) · [Filter migration](docs/filter-compatibility.md#migration-and-installed-workflow-qualification) · [Optional integrations](docs/optional-integrations.md)
+[Architecture](https://dyne.org/jaromail/manual/architecture.html) · [Filter migration](docs/filter-compatibility.md#migration-and-installed-workflow-qualification) · [Optional integrations](docs/optional-integrations.md)
 
 ## Build from source
 
@@ -96,11 +96,11 @@ for custom prefixes, system packages and release verification.
 
 ## Contributing
 
-Read the [contributor guide](docs/contributing.md), [report an issue](https://github.com/dyne/JaroMail/issues)
+Read the [contributor guide](docs/contributing.md), [report an issue](https://github.com/dyne/jaromail/issues)
 or join the [Dyne community](https://dyne.org/linktree).
 
 # License
-Jaromail is Copyright (C) 2010-2023 by the Dyne.org foundation
+jaromail is Copyright (C) 2010-2023 by the Dyne.org foundation
 
 Designed, written and maintained by [@jaromil](https://github.com/jaromil)
 

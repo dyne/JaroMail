@@ -3,14 +3,14 @@
 .TH "jaro" "1" "" "" ""
 .SH jaro(1)
 .SS Name
-jaro \- command line interface for Jaromail workflows
+jaro \- command line interface for jaromail workflows
 .SS Synopsis
 \f[CR]jaro [options] [command] [command\-options]\f[R]
 .SS Description
-\f[CR]jaro\f[R] is the operational CLI for Jaromail.
+\f[CR]jaro\f[R] is the operational CLI for jaromail.
 It orchestrates account configuration, local maildir operations,
 addressbooks, filtering, indexing and SMTP/IMAP actions.
-Contacts live in \f[CR]contacts.sqlite\f[R] in the JaroMail directory
+Contacts live in \f[CR]contacts.sqlite\f[R] in the jaromail directory
 and are shared across its accounts.
 Recipient completion searches allow and custom lists.
 .SS Options
@@ -157,7 +157,7 @@ Run \f[CR]jaro \-a ACCOUNT imap shell\f[R] from your system shell.
 Replace \f[CR]ACCOUNT\f[R] with the name of a file in
 \f[CR]$JAROMAILDIR/Accounts/\f[R].
 Omit \f[CR]\-a ACCOUNT\f[R] to use \f[CR]default\f[R].
-The shell uses Jaro Mail\[cq]s account login and credential lookup.
+The shell uses jaromail\[cq]s account login and credential lookup.
 For implicit TLS, set \f[CR]proto imap\f[R], \f[CR]imap HOST\f[R], the
 provider\[cq]s IMAP port (usually \f[CR]imap_port 993\f[R]),
 \f[CR]transport implicit\f[R], and \f[CR]cert check\f[R].
@@ -315,7 +315,7 @@ From the IMAP prompt, write a new archive on a filesystem supporting
 hard links.
 Choose an unused filename under an existing directory.
 Output paths refer to the local filesystem, with relative paths anchored
-to the directory where you started Jaro Mail.
+to the directory where you started jaromail.
 Use ordinary path components.
 Symlinks and \f[CR]..\f[R] are refused.
 Allow space for raw message bytes plus the compressed tar, inventory,
@@ -537,7 +537,7 @@ records.
 \f[CR]learn\f[R], \f[CR]isknown\f[R], \f[CR]complete\f[R] contact
 learning/query/completion helpers.
 .SS Filtering and Sieve
-\f[CR]update\f[R] install a newer stable JaroMail release into the
+\f[CR]update\f[R] install a newer stable jaromail release into the
 current Linux prefix.
 .PP
 \f[CR]fresh [MAIL_ROOT]\f[R] refresh filters and the existing search
@@ -561,7 +561,7 @@ Give it absolute directories.
 Share the exported source with a Sieve\-enabled delivery server so that
 each host compiles its own binary.
 .PP
-\f[CR]sieve\-import FILE\f[R] import a Jaromail\-generated Sieve file
+\f[CR]sieve\-import FILE\f[R] import a jaromail\-generated Sieve file
 into local filter/addressbook files.
 The bounded token parser validates and stages the complete import before
 publication.

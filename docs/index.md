@@ -6,7 +6,7 @@ prev: false
 next: false
 ---
 
-# JaroMail
+# jaromail
 
 **Your humble and faithful electronic postman**
 
@@ -16,7 +16,7 @@ years of conversations offline. You decide what stays on the server.
 ## Install the latest Linux release
 
 ```bash
-curl -fsSL https://dyne.org/JaroMail/install.sh | bash
+curl -fsSL https://dyne.org/jaromail/install.sh | bash
 ```
 
 For **x86_64** and **ARM64**. The installer checks the release checksum, installs
@@ -24,15 +24,15 @@ in `~/.local` without sudo and tells you which mail tools you still need.
 
 [Getting started](install.md) · [User manual](manual/index.md) · [Command reference](jaro.1.md)
 
-## Meet JaroMail
+## Meet jaromail
 
-<video controls playsinline preload="none" width="1920" height="1080" poster="/media/jaromail-pixel-v4.webp" aria-label="Introduction to JaroMail (3 minutes, 47 seconds)" src="/media/jaromail-pixel-v4.mp4">
+<video controls playsinline preload="none" width="1920" height="1080" poster="/media/jaromail-pixel-v4.webp" aria-label="Introduction to jaromail (3 minutes, 47 seconds)" src="/media/jaromail-pixel-v4.mp4">
   <track kind="subtitles" srclang="en" label="English" src="./media/jaromail-pixel-v4.en.vtt">
 </video>
 
 ## Search your archive
 
-<video controls playsinline preload="none" width="1344" height="500" poster="./workflows.png" aria-label="Search a local JaroMail archive and list the senders of workshop messages" src="./workflows.webm"></video>
+<video controls playsinline preload="none" width="1344" height="500" poster="./workflows.png" aria-label="Search a local jaromail archive and list the senders of workshop messages" src="./workflows.webm"></video>
 
 [Read the demo transcript](workflows.md#search-your-archive) or try the
 commands with your own mail.
@@ -52,7 +52,7 @@ Follow the manual from beginning to end, or go straight to the chapter you need.
 
 | Chapter | What you will find |
 | --- | --- |
-| [About Jaromail](manual/index.md) | Features and the vision behind local email |
+| [About jaromail](manual/index.md) | Features and the vision behind local email |
 | [Architecture](manual/architecture.md) | How the mail tools fit together |
 | [Setup](manual/setup.md) | Build, install and initialize a mail directory |
 | [Configuration](manual/configuration.md) | Accounts, folders, whitelists and blacklists |
@@ -73,6 +73,6 @@ Use **Search** in the navigation bar to find a command or topic across the site.
 
 ## Project and community
 
-Jaromail is a [Dyne.org](https://dyne.org) project. Find the source and report
-issues on [GitHub](https://github.com/dyne/JaroMail), or join the
+jaromail is a [Dyne.org](https://dyne.org) project. Find the source and report
+issues on [GitHub](https://github.com/dyne/jaromail), or join the
 [Dyne community channels](https://dyne.org/linktree).

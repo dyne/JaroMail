@@ -35,7 +35,7 @@ cleanup() {
   if [[ -n $install_tmp ]]; then rm -rf -- "$install_tmp"; fi
   exit "$result"
 }
-fail() { printf 'Jaromail installer: %s\n' "$*" >&2; exit 1; }
+fail() { printf 'jaromail installer: %s\n' "$*" >&2; exit 1; }
 download() {
   curl --fail --silent --show-error --location --proto '=https' \
     --tlsv1.2 --connect-timeout 10 --max-time 180 --retry 2 "$@"
@@ -157,7 +157,7 @@ main() {
   trap 'exit 130' INT
   trap 'exit 143' TERM
   release_url=$(download --output /dev/null --write-out '%{url_effective}' \
-    'https://github.com/dyne/JaroMail/releases/latest')
+    'https://github.com/dyne/jaromail/releases/latest')
   tag=${release_url##*/}
   [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail 'Cannot resolve the latest stable release'
   version=${tag#v}
@@ -165,16 +165,16 @@ main() {
     ordered=$(printf '%s\n' "$installed_base" "$version" | LC_ALL=C sort -V)
     if [[ ${ordered##*$'\n'} != "$version" ||
           ( $installed_base == "$version" && ${installed#"$installed_base"} != -* ) ]]; then
-      printf 'JaroMail %s is up to date (latest stable release is %s).\n' "$installed" "$version"
+      printf 'jaromail %s is up to date (latest stable release is %s).\n' "$installed" "$version"
       return 0
     fi
   fi
   bundle="jaromail-${version}-linux-${arch}"
-  printf 'Downloading Jaromail %s for Linux %s…\n' "$version" "$arch"
+  printf 'Downloading jaromail %s for Linux %s…\n' "$version" "$arch"
   download --output "$install_tmp/package.tar.gz" \
-    "https://github.com/dyne/JaroMail/releases/download/$tag/$bundle.tar.gz"
+    "https://github.com/dyne/jaromail/releases/download/$tag/$bundle.tar.gz"
   download --output "$install_tmp/package.sha256" \
-    "https://github.com/dyne/JaroMail/releases/download/$tag/$bundle.tar.gz.sha256"
+    "https://github.com/dyne/jaromail/releases/download/$tag/$bundle.tar.gz.sha256"
   read -r expected _ < "$install_tmp/package.sha256"
   [[ $expected =~ ^[a-fA-F0-9]{64}$ ]] || fail 'Invalid release checksum'
   actual=$(sha256sum "$install_tmp/package.tar.gz")
@@ -191,7 +191,7 @@ main() {
   mkdir -p -- "$prefix/bin" "$prefix/share"
   local lock_fd
   exec {lock_fd}< "$prefix/share"
-  flock -n "$lock_fd" || fail 'Another JaroMail installation is in progress'
+  flock -n "$lock_fd" || fail 'Another jaromail installation is in progress'
   install_runtime="$prefix/share/jaromail"
   install_bin="$prefix/bin"
   [[ ! -L $install_runtime && ( ! -e $install_runtime || -d $install_runtime ) ]] ||
@@ -233,7 +233,7 @@ main() {
   # Account setup is independent of the completed software installation.
   runtime_switch_started=0
   exec {lock_fd}<&-
-  printf 'Installed Jaromail %s in %s\n' "$version" "$prefix"
+  printf 'Installed jaromail %s in %s\n' "$version" "$prefix"
   if (( ! updating )); then onboard "$setup"; fi
 }
 

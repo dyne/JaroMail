@@ -1,12 +1,12 @@
 #!/usr/bin/env zsh
 #
-# Jaro Mail, your humble and faithful electronic postman
+# jaromail, your humble and faithful electronic postman
 #
 # a tool to easily and privately handle your e-mail communication
 #
 # Copyright (C) 2010-2023 Dyne.org Foundation
 #
-# JaroMail is designed, written and maintained by Denis Roio <jaromil@dyne.org>
+# jaromail is designed, written and maintained by Denis Roio <jaromil@dyne.org>
 #
 # This source  code is free  software; you can redistribute  it and/or
 # modify it under the terms of  the GNU Public License as published by
@@ -118,7 +118,7 @@ fi
 # Doctor must also work when version metadata or the normal framework is absent.
 if jaro_early_command doctor "$@"; then
     [[ -r "${bootstrap_path:h}/doctor" ]] || {
-        print -u2 -- 'doctor: diagnostic module missing; reinstall Jaromail'
+        print -u2 -- 'doctor: diagnostic module missing; reinstall jaromail'
         exit 2
     }
     source "${bootstrap_path:h}/doctor" || exit 2
@@ -158,7 +158,7 @@ jaro_release_update() {
         return 2
     fi
     if (( preview )) || [[ ${DRYRUN:-0} == 1 ]]; then
-        print -r -- "Would check for a newer stable JaroMail release and install it in $prefix."
+        print -r -- "Would check for a newer stable jaromail release and install it in $prefix."
         return 0
     fi
     exec bash "$installer" --prefix "$prefix" --installed-version "$(<"$script_dir/../VERSION")"
@@ -208,7 +208,7 @@ unset jaro_defer_profile_defaults
 
 usage() {
     cat <<EOF | more
-Jaro Mail $VERSION - your humble and faithful electronic postman
+jaromail $VERSION - your humble and faithful electronic postman
 
 Synopsis: jaro [options] [command] [command-options]
 
@@ -224,7 +224,7 @@ Main commands:
  serve  run localhost IMAP over local maildirs (single-user)
  index  build or update the search index for all maildirs
  search search maildirs or addressbook for expressions
- update download and install the latest stable JaroMail release
+ update download and install the latest stable jaromail release
 
 Options:
 
@@ -321,7 +321,7 @@ a pipe | in front indicate they take an email body from stdin
  sieve          regenerate Sieve after any required filter migration
 
  sieve-import FILE
-          import a Jaromail-generated Sieve file into Filters.txt,
+          import a jaromail-generated Sieve file into Filters.txt,
           Aliases.txt and the allow and block lists in contacts.sqlite
 
  filter   process a maildir distributing emails according to Filters.txt
@@ -331,8 +331,8 @@ a pipe | in front indicate they take an email body from stdin
           JARO_FILTER_ENGINE=sieve (legacy and native are compatibility names)
 
 For a complete introductory documentation, see the User Manual (PDF)
-Website on <http://dyne.org/software/jaro-mail>
-Report bugs to <https://github.com/dyne/JaroMail/issues>
+Website on <https://dyne.org/jaromail/>
+Report bugs to <https://github.com/dyne/jaromail/issues>
 EOF
 }
 

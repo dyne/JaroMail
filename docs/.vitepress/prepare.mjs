@@ -8,7 +8,7 @@ const docs = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const content = join(docs, '.vitepress/content')
 const publicDir = join(content, 'public')
 const downloads = join(publicDir, 'downloads')
-const sourceURL = 'https://github.com/dyne/JaroMail/blob/HEAD/'
+const sourceURL = 'https://github.com/dyne/jaromail/blob/HEAD/'
 rmSync(content, { recursive: true, force: true })
 rmSync(downloads, { recursive: true, force: true })
 mkdirSync(join(content, 'manual'), { recursive: true })
@@ -20,7 +20,7 @@ function convert(path) {
   return execFileSync('pandoc', ['--from=markdown', '--to=gfm', '--wrap=none', path], {
     encoding: 'utf8', maxBuffer: 8 * 1024 * 1024
   }).replace(/```\s*example\n/g, '```text\n')
-    .replace(/!\[\]\(jaromail-shot.jpg\)/g, '![Jaromail terminal showing a threaded email inbox](jaromail-shot.jpg)')
+    .replace(/!\[\]\(jaromail-shot.jpg\)/g, '![jaromail terminal showing a threaded email inbox](jaromail-shot.jpg)')
     .replace(/\[Addressbook\]\[\]\*/g, '[Addressbook](manual/addressbook.md)')
     .replace(/\]\(\.\.\/([^\s)]+)\)/g, `](${sourceURL}$1)`)
     .replace(/\]\((filter-regex-qualification.json)\)/g, '](/downloads/$1)')
@@ -45,7 +45,7 @@ if (sections.length !== chapters.length) {
   throw new Error(`Manual chapter structure changed (${sections.length}); update chapters.mjs`)
 }
 
-const notice = '> Adapted from the [Jaromail manual source](' + sourceURL + 'docs/jaromail-manual.md). '
+const notice = '> Adapted from the [jaromail manual source](' + sourceURL + 'docs/jaromail-manual.md). '
   + 'Copyleft © 2010–2023 Denis Roio. GNU Free Documentation License 1.3 or later; '
   + '[full permission notice](/manual/shell-environment#license).\n\n'
 for (let i = 0; i < sections.length; i++) {

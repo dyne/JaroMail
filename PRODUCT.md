@@ -1,4 +1,4 @@
-# Jaromail documentation
+# jaromail documentation
 
 <!-- impeccable:product-schema 1 -->
 
@@ -13,7 +13,7 @@ and deploys to GitHub Pages. These choices were requested by the user.
 
 ## Users
 
-People learning and using Jaromail, and maintainers looking up CLI contracts.
+People learning and using jaromail, and maintainers looking up CLI contracts.
 
 ## Product Purpose
 

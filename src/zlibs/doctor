@@ -90,8 +90,8 @@ doctor_account() {
         return
     fi
     if [[ ! -r "$WORKDIR/zlibs/accounts" ]]; then
-        doctor_check account blocker 'Account validation module is missing.' 'Reinstall Jaromail.'
-        doctor_check trust unknown 'Trust configuration cannot be validated.' 'Reinstall Jaromail.'
+        doctor_check account blocker 'Account validation module is missing.' 'Reinstall jaromail.'
+        doctor_check trust unknown 'Trust configuration cannot be validated.' 'Reinstall jaromail.'
         return
     fi
     # The shared parser treats values as data. Suppress its diagnostics because
@@ -167,7 +167,7 @@ doctor_outbox() {
         return
     fi
     if ! doctor_helper jaro-outbox; then
-        doctor_check outbox unknown 'Outbox counts require the missing native jaro-outbox helper.' 'Build or reinstall Jaromail.'
+        doctor_check outbox unknown 'Outbox counts require the missing native jaro-outbox helper.' 'Build or reinstall jaromail.'
         return
     fi
     outbox_helper="$REPLY"
@@ -195,18 +195,18 @@ doctor_contacts() {
     local REPLY report mode schema
     local -a fields
     if ! doctor_helper jaro-filter-compile; then
-        doctor_check contacts unknown 'Contact check requires the native jaro-filter-compile helper.' 'Build or reinstall Jaromail.'
+        doctor_check contacts unknown 'Contact check requires the native jaro-filter-compile helper.' 'Build or reinstall jaromail.'
         return
     fi
     if ! report=$("$REPLY" --diagnose-contacts "$MAILDIRS/contacts.sqlite" 2>/dev/null); then
-        doctor_check contacts blocker 'Contact check failed without a result.' 'Check or reinstall the Jaromail runtime.'
+        doctor_check contacts blocker 'Contact check failed without a result.' 'Check or reinstall the jaromail runtime.'
         return
     fi
     fields=( ${=report} )
     mode="${fields[2]:-}" schema="${fields[3]:-}"
     if (( ${#fields} != 5 )) || [[ $mode != (unknown|[0-7](#c4)) ||
         $schema != (unknown|<->|-<->) || $fields[4] != <-> || $fields[5] != <-> ]]; then
-        doctor_check contacts blocker 'Contact check returned an invalid result.' 'Check or reinstall the Jaromail runtime.'
+        doctor_check contacts blocker 'Contact check returned an invalid result.' 'Check or reinstall the jaromail runtime.'
         return
     fi
     case "$fields[1]" in
@@ -223,13 +223,13 @@ doctor_contacts() {
         corrupt)
             doctor_check contacts blocker "Contact store is corrupt or invalid (schema=$schema mode=$mode)." 'Keep the original database and check a known-good SQLite backup.' ;;
         schema)
-            doctor_check contacts blocker "Unsupported contact schema (schema=$schema mode=$mode)." 'Use a JaroMail version that supports this database schema.' ;;
+            doctor_check contacts blocker "Unsupported contact schema (schema=$schema mode=$mode)." 'Use a jaromail version that supports this database schema.' ;;
         recovery)
             doctor_check contacts blocker "Contact store requires journal recovery (mode=$mode)." 'Close any other writers and use the contact editor to reopen the store, then retry doctor.' ;;
         journal)
             doctor_check contacts blocker "Contact store uses unsupported WAL journaling (mode=$mode)." 'Keep the database and any sidecars together. Restore a consistent rollback-mode backup.' ;;
         *)
-            doctor_check contacts blocker 'Contact check returned an invalid result.' 'Check or reinstall the Jaromail runtime.' ;;
+            doctor_check contacts blocker 'Contact check returned an invalid result.' 'Check or reinstall the jaromail runtime.' ;;
     esac
 }
 
@@ -266,7 +266,7 @@ doctor_run() {
     (( !doctor_help )) || return 0
     # This source route resolves paths and returns before loading the framework.
     [[ -r $bootstrap ]] && source "$bootstrap" doctor || {
-        doctor_check diagnostic blocker 'Path resolver is missing or failed.' 'Reinstall Jaromail.'
+        doctor_check diagnostic blocker 'Path resolver is missing or failed.' 'Reinstall jaromail.'
         return 2
     }
     WORKDIR="${WORKDIR:A}" MAILDIRS="${MAILDIRS:A}" ACCOUNTS="${ACCOUNTS:A}"
@@ -279,11 +279,11 @@ doctor_run() {
     doctor_check paths ok "Runtime: ${(qqqq)WORKDIR}; mail: ${(qqqq)MAILDIRS}; accounts: ${(qqqq)ACCOUNTS}; selected account: ${(qqqq)selected_account}" ''
     if [[ -r "$WORKDIR/zlibs/accounts" && ( -r "$WORKDIR/zlibs/zuper" || -r "$WORKDIR/zuper/zuper" ) ]]; then
         doctor_check runtime ok 'Core runtime modules are present.' ''
-    else doctor_check runtime blocker 'Core runtime modules are missing or unreadable.' 'Build or reinstall Jaromail.'; fi
+    else doctor_check runtime blocker 'Core runtime modules are missing or unreadable.' 'Build or reinstall jaromail.'; fi
     if [[ -r "${bootstrap:h}/version" ]] && source "${bootstrap:h}/version" &&
        jaromail_version "${JAROMAILEXEC:A:h}" >/dev/null 2>&1; then
         doctor_check version ok "Version: $REPLY" ''
-    else doctor_check version blocker 'Version metadata/module is missing or invalid (details redacted).' 'Reinstall Jaromail.'; fi
+    else doctor_check version blocker 'Version metadata/module is missing or invalid (details redacted).' 'Reinstall jaromail.'; fi
     # Availability only: never execute a dependency to discover its version.
     local -a reply
     doctor_required_commands
@@ -300,7 +300,7 @@ doctor_run() {
     done
     for command_name in fetchaddr parsedate dotlock gpgewrap abook jaro-filter-compile jaro-sieve-filter jaro-outbox; do
         if doctor_helper "$command_name"; then doctor_check "helper.$command_name" ok "Native helper $command_name is available." ''
-        else doctor_check "helper.$command_name" blocker "Native helper $command_name is missing." 'Build or reinstall Jaromail.'; fi
+        else doctor_check "helper.$command_name" blocker "Native helper $command_name is missing." 'Build or reinstall jaromail.'; fi
     done
     if doctor_directory "$MAILDIRS"; then
         if [[ -w $MAILDIRS ]]; then doctor_check mail.root ok 'Mail root is readable, searchable and writable.' ''
@@ -361,7 +361,7 @@ doctor_cli() {
     if (( result == 2 && ${#doctor_ids} == 0 )); then
         doctor_check invocation blocker 'Usage: jaro [-a ACCOUNT] doctor [--json]' 'Correct the arguments; diagnostic options follow doctor.'
     elif (( result == 2 )) && [[ ${doctor_ids[-1]:-} != diagnostic ]]; then
-        doctor_check diagnostic blocker 'An internal diagnostic failed; earlier findings are retained.' 'Check or reinstall the Jaromail runtime.'
+        doctor_check diagnostic blocker 'An internal diagnostic failed; earlier findings are retained.' 'Check or reinstall the jaromail runtime.'
     fi
     if (( doctor_help && result == 0 )); then doctor_usage || return 2
     else doctor_emit "$result" || return 2; fi

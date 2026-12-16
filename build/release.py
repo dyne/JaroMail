@@ -71,7 +71,7 @@ def publish(version, directory, repository, commit):
         if target.returncode == 0 and target.stdout.strip() != commit:
             raise ValueError('release tag already exists on another commit')
         gh('release', 'create', tag, '--repo', repository, '--target', commit, '--draft',
-           '--title', 'JaroMail '+tag, '--generate-notes', *map(str, assets))
+           '--title', 'jaromail '+tag, '--generate-notes', *map(str, assets))
     gh('release', 'edit', tag, '--repo', repository, '--draft=false', '--latest')
     print('Published '+tag)
 
