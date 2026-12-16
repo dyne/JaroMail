@@ -10,7 +10,7 @@ jaromail_version() {
     elif [[ -r "$script_dir/VERSION" ]]; then
         stamp="$script_dir/VERSION"
     else
-        print -u2 -- 'Cannot find JaroMail version metadata'
+        print -u2 -- 'Cannot find jaromail version metadata'
         return 1
     fi
     source_root="${stamp:A:h}"
@@ -20,7 +20,7 @@ jaromail_version() {
         REPLY="$(< "$stamp")"
     fi
     [[ $REPLY =~ '^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.+-]+)?$' ]] || {
-        print -u2 -- 'Invalid JaroMail version metadata'
+        print -u2 -- 'Invalid jaromail version metadata'
         return 1
     }
 }

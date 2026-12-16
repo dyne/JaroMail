@@ -55,7 +55,7 @@ binary legitimately invalidates a compiled generation.
 
 ## Installed Pigeonhole delivery qualification
 
-Use an uninstrumented Release install of JaroMail with its matched Sieve
+Use an uninstrumented Release install of jaromail with its matched Sieve
 runtime. The historical comparison used native revision
 `c973e5f8456827bb98ed56a8d9cff75d184e410a`. The installed Sieve runtime came
 from `2c034ef8d4df72800270ffd369505730c6cefb06`. Both builds used GCC
@@ -65,7 +65,7 @@ includes publication and binary validation. The empty-Maildir phase includes
 the installed launcher's startup, source and runtime verification, and binary
 load. Each delivery phase includes its normal filesystem writes and syncs.
 
-Run from the JaroMail checkout. Set `work` to the installed
+Run from the jaromail checkout. Set `work` to the installed
 `share/jaromail`, `out` to a fresh private directory on ext4, `cross` to a
 fresh private directory on the second filesystem, and `reference` to the
 directory containing the four L1.2 reports. A matching reference checks the

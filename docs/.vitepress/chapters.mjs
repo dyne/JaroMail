@@ -1,5 +1,5 @@
 export const chapters = [
-  ['index', 'About Jaromail'],
+  ['index', 'About jaromail'],
   ['architecture', 'Architecture'],
   ['setup', 'Setup'],
   ['configuration', 'Configuration'],

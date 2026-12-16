@@ -139,7 +139,7 @@ and to the exported script. Existing files in the destination Maildir are preser
 
 Use `jaro -n fresh-filters` to check authored inputs and `jaro fresh-filters` to publish.
 `jaro sieve-import --legacy-generated FILE` recovers the bounded older
-Jaromail export grammar. A failed import leaves the original policy, books
+jaromail export grammar. A failed import leaves the original policy, books
 and public export in place. `jaro -n sieve-import FILE` previews an import.
 The [interface contract](filter-interfaces.md) describes the supported policy,
 publication and observation formats. See [Sieve tools](sieve-tools.md) for

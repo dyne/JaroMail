@@ -74,7 +74,7 @@ header outside the source tree and requires no Autotools or network access.
 
 The binary is installed as `share/jaromail/bin/abook`, where the runtime already
 searches first. System abook installations are untouched. Its two manual pages,
-sample configuration, authors and GPLv3 license are installed with Jaromail.
+sample configuration, authors and GPLv3 license are installed with jaromail.
 `-DJARO_ABOOK_NLS=ON` optionally builds the five upstream translations with
 gettext tools and libintl; the default uses English messages.
 
@@ -168,7 +168,7 @@ For releases built with this workflow, verify the checksum and provenance with:
 
 ```sh
 sha256sum -c "$archive.sha256"
-gh attestation verify "$archive" --repo dyne/JaroMail
+gh attestation verify "$archive" --repo dyne/jaromail
 ```
 
 Archives contain `bin/jaro`, the native helpers, Zsh modules,

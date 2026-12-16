@@ -124,7 +124,7 @@ Here we reference applications where zuper is used succesfully:
 
  - Devuan Simple Development Toolkit https://git.devuan.org/groups/sdk
  - Dowse IoT awareness OS http://dyne.org/software/dowse
- - Jaro Mail terminal email http://dyne.org/software/jaro-mail
+ - jaromail terminal email https://dyne.org/jaromail/
 
 If you use it, let us know! http://dyne.org/contact
 

@@ -47,6 +47,6 @@ dedup_cli() {
     if [[ ! -x $helper && -r "${bootstrap:h:h}/zuper/zuper" ]]; then
         helper="${bootstrap:h:h}/../build/gnu/jaro-dedup"
     fi
-    [[ -x $helper ]] || { print -u2 -- 'dedup: missing jaro-dedup helper; build or reinstall Jaromail'; return 127; }
+    [[ -x $helper ]] || { print -u2 -- 'dedup: missing jaro-dedup helper; build or reinstall jaromail'; return 127; }
     "$helper" "$mode" "${options[@]}" --mail-root "$MAILDIRS" -- "${roots[@]}"
 }

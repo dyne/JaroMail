@@ -14,9 +14,21 @@ function files(dir) {
 }
 const pages = files(dist).filter(path => path.endsWith('.html'))
 const errors = []
+// Absolute links and installer snippets bypass the local asset checks below.
+function checkProjectURLs(path, text) {
+  const urls = text.match(/https?:\/\/(?:dyne\.org|github\.com\/dyne)\/jaromail\b/gi)
+  for (const url of new Set(urls)) {
+    if (!url.endsWith('/jaromail')) errors.push(`${path}: use lowercase jaromail in ${url}`)
+  }
+}
+if (base.toLowerCase() === '/jaromail/' && base !== '/jaromail/') errors.push('Use BASE_PATH=/jaromail/')
+for (const path of [resolve(dist, '../../../README.md'), join(dist, 'install.sh')]) {
+  checkProjectURLs(path, readFileSync(path, 'utf8'))
+}
 let checked = 0
 for (const page of pages) {
   const html = readFileSync(page, 'utf8')
+  checkProjectURLs(page, html)
   const url = new URL(base + page.slice(dist.length + 1), origin)
   for (const match of html.matchAll(/\b(?:href|src|poster)="([^"<>]+)"/g)) {
     const target = new URL(match[1].replaceAll('&amp;', '&'), url)

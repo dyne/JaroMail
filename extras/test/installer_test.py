@@ -30,10 +30,11 @@ if os.environ.get('INSTALL_DOWNLOAD_FAIL'): sys.exit(22)
 url=args[-1]
 with (root/'downloads').open('a') as calls:
     calls.write(url+'\\n')
-if url.endswith('/latest'):
-    print('https://github.com/dyne/JaroMail/releases/tag/'+os.environ.get('INSTALL_TAG','v6.1.0'),end='')
+releases='https://github.com/dyne/jaromail/releases/'
+if url == releases+'latest':
+    print(releases+'tag/'+os.environ.get('INSTALL_TAG','v6.1.0'),end='')
 else:
-    if '/download/v6.1.0/jaromail-6.1.0-linux-' not in url: sys.exit(23)
+    if not url.startswith(releases+'download/v6.1.0/jaromail-6.1.0-linux-'): sys.exit(23)
     source=root/('checksum' if url.endswith('.sha256') else 'package.tar.gz')
     shutil.copyfile(source,args[args.index('--output')+1])
 ''')
@@ -196,7 +197,7 @@ else:
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn('up to date', result.stdout)
                 calls = (self.root / 'downloads').read_text().splitlines()
-                self.assertEqual(calls, ['https://github.com/dyne/JaroMail/releases/latest'])
+                self.assertEqual(calls, ['https://github.com/dyne/jaromail/releases/latest'])
                 self.assertEqual((runtime / 'VERSION').read_text(), version + '\n')
 
     def test_failed_activation_restores_previous_runtime_and_launcher(self):

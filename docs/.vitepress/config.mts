@@ -4,12 +4,12 @@ import { chapters } from './chapters.mjs'
 
 const base = process.env.BASE_PATH || '/'
 if (!/^\/(?:[A-Za-z0-9_-]+\/)*$/.test(base)) {
-  throw new Error('BASE_PATH must be / or a path such as /JaroMail/')
+  throw new Error('BASE_PATH must be / or a path such as /jaromail/')
 }
 
 export default defineConfig({
-  title: 'Jaromail',
-  description: 'Your humble and faithful electronic postman. The Jaromail manual, command reference and installation guide.',
+  title: 'jaromail',
+  description: 'Your humble and faithful electronic postman. The jaromail manual, command reference and installation guide.',
   lang: 'en',
   base,
   srcDir: '.vitepress/content',
@@ -35,7 +35,7 @@ export default defineConfig({
   },
   vite: { ssr: { noExternal: ['@dyne/vite-theme'] } },
   themeConfig: {
-    siteTitle: 'Jaromail',
+    siteTitle: 'jaromail',
     search: { provider: 'local' },
     outline: { level: [2, 3], label: 'On this page' },
     nav: [
@@ -44,9 +44,9 @@ export default defineConfig({
       { text: 'Reference', link: '/reference' },
       { text: 'Dyne.org', link: 'https://dyne.org' }
     ],
-    socialLinks: [{ icon: 'github', link: 'https://github.com/dyne/JaroMail' }],
+    socialLinks: [{ icon: 'github', link: 'https://github.com/dyne/jaromail' }],
     sidebar: [
-      { text: 'Jaromail', items: [
+      { text: 'jaromail', items: [
         { text: 'Documentation', link: '/' },
         { text: 'Quick install', link: '/install' },
         { text: 'Everyday workflows', link: '/workflows' }
@@ -75,8 +75,8 @@ export default defineConfig({
     ],
     docFooter: { prev: 'Previous page', next: 'Next page' },
     footer: {
-      message: 'A <a href="https://dyne.org">Dyne.org</a> project. Manual: GFDL 1.3 or later. <a href="https://github.com/dyne/JaroMail/blob/HEAD/COPYING.txt">Software licenses</a>.',
-      copyright: 'Jaromail contributors'
+      message: 'A <a href="https://dyne.org">Dyne.org</a> project. Manual: GFDL 1.3 or later. <a href="https://github.com/dyne/jaromail/blob/HEAD/COPYING.txt">Software licenses</a>.',
+      copyright: 'jaromail contributors'
     }
   }
 })

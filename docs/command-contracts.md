@@ -171,7 +171,7 @@ with imaplib.IMAP4("127.0.0.1", int(os.environ.get("JARO_SERVE_PORT", "61443")))
 
 ## Noninteractive profile operations
 
-These commands use the selected JaroMail installation and profile. JSON is UTF-8.
+These commands use the selected jaromail installation and profile. JSON is UTF-8.
 A consumer must check the exit status before consuming a result. Diagnostics go
 to stderr. Preserve revisions and IDs verbatim between reading and editing.
 
@@ -324,7 +324,7 @@ and filing.
 stdin. Within the same folder, `--flags` replaces the standard DFPRST flags.
 An empty string clears them. Existing keyword letters and any comma-delimited
 extension are preserved. Changing flags and refiling preserve the exact message
-bytes and the nanosecond modification time JaroMail uses for the received date.
+bytes and the nanosecond modification time jaromail uses for the received date.
 A transfer publishes a no-clobber destination before removing the selected source.
 `merge SRC DEST` previews a folder. Use `--apply` to execute and `--remove-empty`
 to request removal of an empty source after successful transfers.

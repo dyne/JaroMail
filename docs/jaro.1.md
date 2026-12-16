@@ -3,7 +3,7 @@ jaro(1)
 
 ## Name
 
-jaro - command line interface for Jaromail workflows
+jaro - command line interface for jaromail workflows
 
 ## Synopsis
 
@@ -11,10 +11,10 @@ jaro - command line interface for Jaromail workflows
 
 ## Description
 
-`jaro` is the operational CLI for Jaromail. It orchestrates account
+`jaro` is the operational CLI for jaromail. It orchestrates account
 configuration, local maildir operations, addressbooks, filtering,
 indexing and SMTP/IMAP actions. Contacts live in `contacts.sqlite` in the
-JaroMail directory and are shared across its accounts. Recipient completion
+jaromail directory and are shared across its accounts. Recipient completion
 searches allow and custom lists.
 
 ## Options
@@ -133,7 +133,7 @@ as system-shell commands.
 
 Run `jaro -a ACCOUNT imap shell` from your system shell. Replace `ACCOUNT`
 with the name of a file in `$JAROMAILDIR/Accounts/`. Omit `-a ACCOUNT` to use
-`default`. The shell uses Jaro Mail's account login and credential lookup.
+`default`. The shell uses jaromail's account login and credential lookup.
 For implicit TLS, set `proto imap`, `imap HOST`, the provider's IMAP port
 (usually `imap_port 993`), `transport implicit`, and `cert check`.
 For STARTTLS use the provider's STARTTLS port (usually 143) and
@@ -271,7 +271,7 @@ a recursive scan and leave a partial report. Run `du` again for a fresh scan.
 From the IMAP prompt, write a new archive on a filesystem supporting hard
 links. Choose an unused filename under an existing directory. Output paths
 refer to the local filesystem, with relative paths anchored to the directory
-where you started Jaro Mail. Use ordinary path components. Symlinks and
+where you started jaromail. Use ordinary path components. Symlinks and
 `..` are refused. Allow space for raw message bytes plus the compressed
 tar, inventory, and tar headers. For incompressible mail, budget roughly
 twice the message bytes plus overhead and extra headroom for many small
@@ -465,7 +465,7 @@ first line may set `#mode individual`, `#mode cc`/`#mode carboncopy`, or
 
 ### Filtering and Sieve
 
-`update` install a newer stable JaroMail release into the current Linux prefix.
+`update` install a newer stable jaromail release into the current Linux prefix.
 
 `fresh [MAIL_ROOT]` refresh filters and the existing search index.
 
@@ -483,7 +483,7 @@ It files messages from the source Maildir into the named mailboxes under
 ROOT. Give it absolute directories. Share the exported source with a
 Sieve-enabled delivery server so that each host compiles its own binary.
 
-`sieve-import FILE` import a Jaromail-generated Sieve file into local
+`sieve-import FILE` import a jaromail-generated Sieve file into local
 filter/addressbook files. The bounded token
 parser validates and stages the complete import before publication. `-n`
 validates without writes; `--legacy-generated` explicitly recovers older generated

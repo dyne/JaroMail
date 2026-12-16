@@ -1,6 +1,6 @@
 #!/usr/bin/env zsh
 #
-# Jaro Mail, your humble and faithful electronic postman
+# jaromail, your humble and faithful electronic postman
 #
 # a tool to easily and privately handle your e-mail communication
 #
@@ -96,7 +96,7 @@ stdin_queue() {
 
     # pre-processing of the email headers
     awk '
-/User-Agent:/ { print "User-Agent: Jaro Mail <https://www.dyne.org/software/jaromail>"; next }
+/User-Agent:/ { print "User-Agent: jaromail <https://dyne.org/jaromail/>"; next }
 { print $0 }
 ' > "$tmpqueue"
     [[ $? = 0 ]] || {

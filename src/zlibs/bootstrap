@@ -41,7 +41,7 @@ bootstrap_root="${bootstrap_file:A:h:h}"
 
     # Abort early if no valid runtime path can be found.
     if [[ ! -d "$WORKDIR/zlibs" ]]; then
-        print -u2 "Cannot find Jaro Mail runtime in WORKDIR: ${WORKDIR}"
+        print -u2 "Cannot find jaromail runtime in WORKDIR: ${WORKDIR}"
         exit 1
     fi
 
@@ -189,7 +189,7 @@ bootstrap_root="${bootstrap_file:A:h:h}"
         act "limited set of auxiliary functions sourced"
     else
         error "No ZLibs found in $WORKDIR/zlibs"
-        error "This installation of Jaro Mail is broken."
+        error "This installation of jaromail is broken."
         exit 1
     fi
 

@@ -1,10 +1,10 @@
 # Contributing
 
 Source code, issues and pull requests live in
-[dyne/JaroMail](https://github.com/dyne/JaroMail). Community contact is through
+[dyne/jaromail](https://github.com/dyne/jaromail). Community contact is through
 [Dyne's chats and channels](https://dyne.org/linktree).
 
-## Build and test Jaromail
+## Build and test jaromail
 
 ```sh
 cmake -S . -B out/build -DCMAKE_BUILD_TYPE=Release
@@ -39,13 +39,13 @@ npm run docs:dev
 Build and check the production site:
 
 ```sh
-BASE_PATH=/JaroMail/ npm run docs:build
-BASE_PATH=/JaroMail/ npm run docs:check
-BASE_PATH=/JaroMail/ npm run docs:preview
+BASE_PATH=/jaromail/ npm run docs:build
+BASE_PATH=/jaromail/ npm run docs:check
+BASE_PATH=/jaromail/ npm run docs:preview
 ```
 
 VitePress builds into `docs/.vitepress/dist`. `BASE_PATH` defaults to `/` for
-local development. Use `/JaroMail/` for the repository's GitHub Pages URL.
+local development. Use `/jaromail/` for the repository's GitHub Pages URL.
 The workflow uses GitHub Pages configuration to determine the deployed base.
 For a custom domain, configure the domain in repository Pages settings; the
 workflow then receives the root base path.
@@ -93,5 +93,5 @@ or unpublished registry package is needed to build this website.
 The theme implementation is MIT; its fonts use SIL OFL 1.1 and its included
 Dyne marks use CC BY-SA 4.0, attributed to Dyne.org foundation, unmodified.
 See the package's `NOTICE.md` for details. The site's manual retains its
-own [GFDL notice](manual/shell-environment.md#license); Jaromail's
-[software licenses](https://github.com/dyne/JaroMail/blob/HEAD/COPYING.txt) remain in force.
+own [GFDL notice](manual/shell-environment.md#license); jaromail's
+[software licenses](https://github.com/dyne/jaromail/blob/HEAD/COPYING.txt) remain in force.

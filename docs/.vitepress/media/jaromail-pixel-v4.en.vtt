@@ -13,7 +13,7 @@ There's a sturdier way to do email. It runs in
 your terminal, and it keeps your mail at home.
 
 00:21.600 --> 00:24.767
-This is JaroMail, free software from Dyne.org.
+This is jaromail, free software from Dyne.org.
 
 00:25.333 --> 00:29.867
 Jaromil wrote it, and he has run his own mail
@@ -27,7 +27,7 @@ machine, as plain files,
 and you drive it from the keyboard.
 
 00:37.233 --> 00:44.000
-JaroMail doesn't reinvent email. It wires
+jaromail doesn't reinvent email. It wires
 together tools Unix has trusted for decades.
 
 00:44.267 --> 00:47.033
@@ -53,7 +53,7 @@ small, readable shell scripts.
 Now, the clever part.
 
 01:12.800 --> 01:15.167
-JaroMail sorts your mail by who sent it.
+jaromail sorts your mail by who sent it.
 
 01:15.433 --> 01:20.193
 People you know go to known. Strangers writing
@@ -79,7 +79,7 @@ Mailing lists get one line each, in a plain
 text file called Filters.txt.
 
 01:47.367 --> 01:53.367
-Run jaro update, and JaroMail also writes
+Run jaro update, and jaromail also writes
 these rules as Sieve filters for your server,
 
 01:53.367 --> 01:55.967
@@ -161,11 +161,11 @@ If you want something to point and click, it
 will feel spartan. That's by design.
 
 03:32.533 --> 03:35.967
-JaroMail is free software, under the GPL.
+jaromail is free software, under the GPL.
 
 03:36.533 --> 03:41.767
 The code and the full manual are on GitHub, at
-dyne/JaroMail.
+dyne/jaromail.
 
 03:42.667 --> 03:43.833
 Bring your mail home.

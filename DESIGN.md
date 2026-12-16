@@ -1,4 +1,4 @@
-# Jaromail documentation design
+# jaromail documentation design
 
 This site inherits the Dyne Vite theme. Syne headings, Inter body text,
 JetBrains Mono code, warm light surfaces and dark appearance come from
