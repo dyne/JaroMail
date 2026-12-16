@@ -16,4 +16,5 @@ if [[ "$(dovecot --version)" != 2.4.<->* ]]; then
   print -- 'SKIP test-serve-dovecot.sh: Dovecot 2.4.x required'
   exit 77
 fi
+export PATH="${script_dir:h:h}/build/gnu:$PATH"
 python3 "$script_dir/serve_dovecot_test.py"

@@ -1,7 +1,10 @@
 """Supervise one rootless, loopback-only Dovecot per jaromail profile."""
 
+import argparse
+from contextlib import ExitStack
 import fcntl
 import grp
+import json
 import os
 from pathlib import Path
 import pwd
@@ -16,7 +19,9 @@ import sys
 import tempfile
 import time
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+WORKDIR = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(WORKDIR / "maildir"), str(WORKDIR / "api")]
+from index_api import refresh_command
 from operations import PARTS, PRIVATE, private_tree
 
 HOST = "127.0.0.1"
@@ -39,11 +44,18 @@ def private_directory(path):
     path.chmod(0o700)
 
 
-def prepare_maildirs(root):
+def special_use(root):
+    junk = "zz.spam" if (root / "zz.spam").is_dir() and not (root / "Spam").exists() else "Spam"
+    return {"sent": "Sent", "postponed": "Drafts", "trash": "Trash",
+            junk: "Junk", "archive": "Archive"}
+
+
+def maildir_snapshot(root):
     def fail(error):
         raise error
 
     # ACLs apply to mailbox names. Do not expose aliases into private trees.
+    snapshot = {}
     for folder, dirs, _ in os.walk(root, onerror=fail):
         folder = Path(folder)
         for name in dirs.copy():
@@ -52,7 +64,15 @@ def prepare_maildirs(root):
                 raise ValueError(f"Cannot serve a symlinked folder: {path}")
             if name in PARTS or (folder == root and (private_tree(name) or name in QUEUES)):
                 dirs.remove(name)
-    for name in ("known", "sent", "priv", "postponed", "drafts", "unsorted", "remember"):
+                if name in ("cur", "new"):
+                    info = path.lstat()
+                    snapshot[path] = (info.st_ino, info.st_mtime_ns)
+    return snapshot
+
+
+def prepare_maildirs(root):
+    maildir_snapshot(root)
+    for name in ("known", "priv", "drafts", "unsorted", "remember", *special_use(root)):
         for part in PARTS:
             (root / name / part).mkdir(parents=True, exist_ok=True)
 
@@ -72,6 +92,10 @@ namespace inbox {{
   acl owner {{
     rights = {rights}
   }}"""
+    for name, role in special_use(root).items():
+        yield f"""  mailbox {name} {{
+    special_use = \\{role}
+  }}"""
     protected = PRIVATE | QUEUES
     for name in sorted(protected | {".jaro-recovered-outbox-*"}):
         for pattern in (name, name + "/*"):
@@ -83,7 +107,7 @@ namespace inbox {{
     yield "}"
     # ACLs hide names from LIST, but CREATE and RENAME check the nearest
     # existing mailbox parent. Reserve private prefixes even when absent.
-    recovered = {p.name for p in root.iterdir()
+    recovered = {p.name for p in (root.iterdir() if root.is_dir() else ())
                  if re.fullmatch(r"\.jaro-recovered-outbox-[0-9]+", p.name)}
     for name in sorted(protected | recovered):
         yield f"""namespace private-{name} {{
@@ -129,6 +153,7 @@ last_valid_gid = {gid}
 mail_driver = maildir
 mail_path = "{escaped(root)}"
 mailbox_list_layout = fs
+mailbox_idle_check_interval = 2 secs
 mail_index_path = "{runtime}/index"
 mail_control_path = "{runtime}/control"
 mail_home = "{escaped(root)}"
@@ -259,14 +284,156 @@ def publish(session):
             print("serve: could not remove old private session", file=sys.stderr)
 
 
-def serve(root, user, password, port, limit, read_only, config_only):
+def control(runtime, *, stop=False):
+    """Only a live supervisor can stop its child. Never signal a recorded PID."""
+    stopped = dict(running=False, ready=False, protocol="imap", host=HOST, port=None,
+                   read_only=None, pid=None, max_connections=None, index="off")
+    if not runtime.exists():
+        return stopped
+    info = runtime.stat()
+    if info.st_uid != os.getuid() or info.st_mode & 0o077:
+        raise ValueError("Expected a private IMAP runtime owned by the mail user")
+    endpoint = runtime / "serve.sock"
+    if endpoint.is_symlink():
+        raise ValueError("Unexpected IMAP control link")
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(8 if stop else 2)
+        try:
+            sock.connect(str(endpoint))
+        except (FileNotFoundError, ConnectionRefusedError):
+            return stopped
+        sock.sendall(b"Q" if stop else b"S")
+        with sock.makefile("rb") as stream:
+            return json.loads(stream.read(4096))
+
+
+class IndexSync:
+    """Coalesce Maildir changes without scanning messages or blocking IMAP."""
+
+    def __init__(self, root):
+        self.root = root
+        self.next_check = 0
+        self.snapshot = None
+        self.writer = None
+        self.status = "off"
+
+    def poll(self):
+        now = time.monotonic()
+        if now >= self.next_check:
+            try:
+                self.status = self.refresh(now)
+            except (OSError, ValueError):
+                self.status = "failed"
+        return self.status
+
+    def refresh(self, now):
+        self.next_check = now + 2
+        if self.writer:
+            result = self.writer.poll()
+            if result is None:
+                return "refreshing"
+            self.writer = None
+            if result:
+                self.snapshot = None  # Retry even if no more mail arrives.
+                self.next_check = now + (2 if result == 3 else 30)
+                return "busy" if result == 3 else "failed"
+        if not ((self.root / "notmuch-config").is_file()
+                and (self.root / ".notmuch/xapian").is_dir() and shutil.which("notmuch")):
+            self.snapshot = None
+            return "off"
+        current = maildir_snapshot(self.root)
+        if current == self.snapshot:
+            return "idle"
+        command, env = refresh_command(WORKDIR, self.root, automatic=True)
+        self.writer = subprocess.Popen(command, env=env, stdin=subprocess.DEVNULL,
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                       start_new_session=True)
+        self.snapshot = current
+        return "refreshing"
+
+
+def supervise(root, listener, child, state, shutdown):
+    index = IndexSync(root)
+    listener.settimeout(.5)
+    while child.poll() is None:
+        state["index"] = index.poll()
+        try:
+            peer, _ = listener.accept()
+        except socket.timeout:
+            continue
+        with peer:
+            peer.settimeout(.5)
+            try:
+                request = peer.recv(1)
+            except OSError:
+                continue
+            if request == b"Q":
+                # Restart may acquire the lock as soon as the reply arrives.
+                shutdown.close()
+            elif request != b"S":
+                continue
+            try:
+                peer.sendall(json.dumps(state).encode())
+            except OSError:
+                pass
+            if request == b"Q":
+                return 0
+    return child.returncode
+
+
+def validate(conf):
+    subprocess.run(["doveconf", "-c", conf, "-n"], stdout=subprocess.DEVNULL,
+                   check=True, timeout=10)
+
+
+def terminate(child):
+    if child.poll() is None:
+        child.terminate()
+        try:
+            child.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            child.kill()
+            child.wait()
+
+
+def detach():
+    """Keep the caller waiting for readiness or the exact startup failure."""
+    reader, notify = os.pipe()
+    pid = os.fork()
+    if pid:
+        os.close(notify)
+        with os.fdopen(reader, "rb") as pipe:
+            if pipe.read(1):
+                raise SystemExit(0)
+        raise SystemExit(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]) or 1)
+    os.close(reader)
+    os.setsid()
+    with open(os.devnull) as source:
+        os.dup2(source.fileno(), 0)
+    return notify
+
+
+def acquire(runtime, shutdown):
+    fd = os.open(runtime / "lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    shutdown.enter_context(os.fdopen(fd, "r+"))
+    try:
+        fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        raise ValueError("A jaro serve instance already owns this profile")
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, stop)
+
+
+def serve(root, user, password, port, limit, read_only, config_only, notify, shutdown):
     runtime = root / ".imap"
+    acquire(runtime, shutdown)
     for name in ("index", "control", "run", "state", "log"):
         private_directory(runtime / name)
     preflight(runtime, port)
     prepare_maildirs(root)
     session = Path(tempfile.mkdtemp(prefix="session-", dir=runtime))
     child = None
+    endpoint = runtime / "serve.sock"
     try:
         conf = session / "dovecot.conf"
         (session / "passwd").write_text(f"{user}:{{PLAIN}}{password}\n")
@@ -274,30 +441,38 @@ def serve(root, user, password, port, limit, read_only, config_only):
         for name in SESSION_FILES:
             (session / name).chmod(0o600)
         if shutil.which("doveconf"):
-            subprocess.run(["doveconf", "-c", conf, "-n"], stdout=subprocess.DEVNULL,
-                           check=True, timeout=10)
+            validate(conf)
         if not config_only:
-            child = subprocess.Popen(["dovecot", "-F", "-c", conf])
+            if endpoint.is_socket() and not endpoint.is_symlink():
+                endpoint.unlink()
+            listener = shutdown.enter_context(socket.socket(socket.AF_UNIX))
+            listener.bind(str(endpoint))
+            shutdown.callback(endpoint.unlink, missing_ok=True)
+            listener.listen()
+            output = subprocess.DEVNULL if notify is not None else None
+            child = subprocess.Popen(["dovecot", "-F", "-c", conf], stdout=output, stderr=output)
+            shutdown.callback(terminate, child)
             wait_ready(child, runtime, port)
         publish(session)
         print(f"Host: {HOST}\nPort: {port}\nTLS: none\nUser: {user}")
         print("Access:", "read-only" if read_only else "read-write")
         print(f"Credentials: {runtime}/passwd\nConfig: {runtime}/dovecot.conf")
         print(f"Log: {runtime}/log/dovecot.log\nMail root: {root}")
-        if child:
-            print(f"Ready: {HOST}:{port}", flush=True)
-            return child.wait()
-        return 0
     finally:
-        if child and child.poll() is None:
-            child.terminate()
-            try:
-                child.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                child.kill()
-                child.wait()
         if (runtime / "current").resolve() != session:
             shutil.rmtree(session)
+    if not child:
+        return 0
+    print(f"Ready: {HOST}:{port}", flush=True)
+    if notify is not None:
+        with open(os.devnull, "w") as sink:
+            os.dup2(sink.fileno(), 1)
+            os.dup2(sink.fileno(), 2)
+        os.write(notify, b"1")
+        os.close(notify)
+    state = dict(running=True, ready=True, protocol="imap", host=HOST, port=port,
+                 read_only=read_only, pid=child.pid, max_connections=limit, index="off")
+    return supervise(root, listener, child, state, shutdown)
 
 
 def stop(signum, frame):
@@ -305,42 +480,78 @@ def stop(signum, frame):
 
 
 def main(root, flags):
+    parser = argparse.ArgumentParser(prog="jaro serve", allow_abbrev=False)
+    parser.add_argument("action", nargs="?", choices=("start", "restart", "stop", "status", "config", "check"))
+    parser.add_argument("--json", action="store_true")
+    parser.add_argument("--read-only", action="store_true")
+    parser.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args(flags)
+    if args.json and args.action != "status":
+        parser.error("--json requires status")
+    if args.read_only and args.action in ("status", "stop"):
+        parser.error("--read-only only applies to launch or configuration")
     os.umask(0o077)
     if os.getuid() == 0:
         raise ValueError("Run as the owner of the mail, not root")
+    runtime = root / ".imap"
+    if any(c in str(root) for c in ":%\n\r") or runtime.is_symlink():
+        raise ValueError("Unsupported mail path or symlinked IMAP runtime")
+    if args.action == "status":
+        state = control(runtime)
+        if args.json:
+            print(json.dumps(state))
+        elif state["running"]:
+            print(f"Running on {HOST}:{state['port']}", "read-only" if state["read_only"] else "read-write")
+        else:
+            print("Stopped")
+        return 0
+    if args.action == "stop":
+        if args.dry_run:
+            print(f"Would stop IMAP for {root}")
+        else:
+            print("Stopped" if control(runtime, stop=True)["running"] else "Already stopped")
+        return 0
     if (os.getenv("JARO_SERVE_HOST") or HOST) not in ("localhost", HOST):
         raise ValueError("JARO_SERVE_HOST must be localhost or 127.0.0.1")
-    if any(c in str(root) for c in ":%\n\r") or (root / ".imap").is_symlink():
-        raise ValueError("Unsupported mail path or symlinked IMAP runtime")
     port = number("JARO_SERVE_PORT", 61443, 1024, 65535)
     limit = number("JARO_SERVE_MAX_CONNECTIONS", 4, 1, 16)
     user = os.getenv("JARO_SERVE_USER") or "jaro"
     password = os.environ.pop("JARO_SERVE_PASSWORD", "")
     if user.startswith("#") or re.search(r"[:\s]", user) or re.search(r"[:\r\n]", password):
         raise ValueError("Invalid JARO_SERVE_USER or JARO_SERVE_PASSWORD")
-    config_only = os.getenv("JARO_SERVE_CONFIG_ONLY") not in (None, "", "0")
-    read_only = "--read-only" in flags
-    if "--dry-run" in flags:
+    config_only = args.action == "config" or os.getenv("JARO_SERVE_CONFIG_ONLY") not in (None, "", "0")
+    read_only = args.read_only
+    if args.dry_run:
         print(f"Would serve {root} on {HOST}:{port} using Dovecot 2.4.x")
         print("Access:", "read-only" if read_only else "read-write")
         return 0
 
-    check_tools(config_only)
+    check_tools(config_only and args.action != "check")
+    if args.action == "check":
+        with tempfile.TemporaryDirectory() as tmp:
+            conf = Path(tmp) / "dovecot.conf"
+            conf.write_text(configuration(root, runtime / "check", port, limit, read_only))
+            validate(conf)
+        print("Dovecot configuration OK")
+        return 0
     root.mkdir(parents=True, exist_ok=True)
     if root.stat().st_uid != os.getuid():
         raise ValueError("Run as the owner of the mail directory")
-    runtime = root / ".imap"
     private_directory(runtime)
-    fd = os.open(runtime / "lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
-    with os.fdopen(fd, "r+"):
-        try:
-            fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            raise ValueError("A jaro serve instance already owns this profile")
-        for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
-            signal.signal(sig, stop)
+    notify = None
+    if not config_only and args.action in ("start", "restart"):
+        if args.action == "restart":
+            previous = control(runtime, stop=True)
+            if previous["running"]:
+                read_only |= previous["read_only"]
+                if not os.getenv("JARO_SERVE_PORT"):
+                    port = previous["port"]
+                if not os.getenv("JARO_SERVE_MAX_CONNECTIONS"):
+                    limit = previous["max_connections"]
+        notify = detach()
+    with ExitStack() as shutdown:
         return serve(root, user, password or secrets.token_urlsafe(24), port, limit,
-                     read_only, config_only)
+                     read_only, config_only, notify, shutdown)
 
 
 if __name__ == "__main__":

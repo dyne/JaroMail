@@ -141,6 +141,16 @@ Use \f[CR]\-\-read\-only\f[R] or \f[CR]\-R\f[R] to prevent client
 changes to messages and folders.
 Both modes hide private directories and queues.
 .PP
+\f[CR]serve start [\-\-read\-only]\f[R] runs in the background.
+Use \f[CR]serve status [\-\-json]\f[R] to check readiness,
+\f[CR]serve restart\f[R] to renew the session or \f[CR]serve stop\f[R]
+to shut it down.
+\f[CR]serve check\f[R] validates the configuration.
+\f[CR]serve config\f[R] writes it and fresh credentials without
+launching Dovecot.
+The bridge advertises special\-use folders, supports IMAP IDLE and
+updates an existing local Notmuch index.
+.PP
 Same\-user clients can read the mode\-0600
 \f[CR]MAIL_ROOT/.imap/passwd\f[R] credential file, containing
 \f[CR]username:{PLAIN}password\f[R].

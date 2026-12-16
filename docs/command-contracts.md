@@ -44,12 +44,39 @@ instance on `127.0.0.1:61443`. Install Python 3.9+, Dovecot's IMAP service,
 the ACL plugin and matching `doveconf`. Root is refused. The bridge only
 accepts local IMAP connections, with no TLS, submission or remote listener.
 
+- `jaro serve start` starts in the background and waits for readiness.
+  `jaro serve stop` waits for shutdown and succeeds if already stopped.
+  Both foreground and background sessions accept commands through the
+  profile's private `.imap/serve.sock`. A stale PID file cannot trigger a kill.
+- `jaro serve restart` starts a new background session. It preserves a live
+  session's read-only policy and reuses its port and connection limit unless
+  overridden. Supply any custom credentials again. To switch from read-only
+  to writable, use `stop` followed by `start`.
+- `jaro serve status --json` returns one object on stdout. Check `running`
+  and `ready` before using `host`, `port`, `protocol`, `read_only`, `pid`
+  (the Dovecot master) and `max_connections`. A stopped profile returns
+  both booleans as false and exits successfully. Status omits credentials.
+- `jaro serve check` validates the tools and candidate configuration without
+  writing to the profile. `jaro serve config` publishes a fresh configuration
+  and credentials without starting a server.
 - `jaro serve --read-only` (or `-R`) lets clients list and read mail. The
   server denies flag changes, appends, copies, moves and expunges. In either
   mode Dovecot maintains indexes and can move files from `new/` to `cur/`.
 - By default clients can edit messages and create, rename and delete
   ordinary mailboxes. INBOX is the root Maildir. Named folders like
   `known`, `priv`, `sent` and nested archives remain separate.
+- IMAP SPECIAL-USE identifies `sent`, `postponed`, `trash`, `Spam` and
+  `archive` as Sent, Drafts, Trash, Junk and Archive. If only `zz.spam`
+  exists it keeps the Junk role. No existing mail is moved between folders.
+- IMAP IDLE reports new mail in the selected folder. Dovecot checks every
+  two seconds on filesystems without change notifications.
+- With an initialized local Notmuch index, the bridge runs an incremental
+  refresh at startup and after changes to Maildir `new` or `cur` directories.
+  It checks directory metadata every two seconds, respects the profile's
+  writer lock and skips Notmuch hooks. Search can briefly lag behind IMAP.
+  The JSON `index` field reports `off`, `refreshing`, `idle`, `busy` or
+  `failed`. A busy writer is retried after two seconds, failures after 30.
+  Use `jaro index` to initialize search.
 - Both modes hide `incoming`, `outbox`, recovered queues and private trees
   such as `Accounts`, `Groups`, `keyrings`, `cache`, `logs` and `.imap`.
   Direct access to these names and their children is denied. Startup rejects
@@ -71,7 +98,8 @@ accepts local IMAP connections, with no TLS, submission or remote listener.
   limit also applies; use a short mail-root path if its listeners cannot start.
 - `JARO_SERVE_CONFIG_ONLY=1` renders without launching; Dovecot is optional for
   this mode, but any available tools must accept the configuration. The live
-  test skips with exit 77 only when its required version/tools are unavailable.
+  test needs Notmuch, GNU timeout and the built jaromail dotlock helper
+  for index synchronization.
 - Run `extras/test/test-serve-config.sh` for CLI and failure cases and
   `extras/test/test-serve-dovecot.sh` for live access, simultaneous clients
   and shutdown. Set `SIEVE_DEPS_PREFIX` to an existing Dovecot 2.4 prefix

@@ -2,12 +2,9 @@
 
 # Run the supervisor in place so signals reach the owner of the runtime lock.
 cmd_serve() {
-    (( ${#option_params} == 0 )) || {
-        error 'Usage: jaro [-n] serve [--read-only]'
-        return 2
-    }
     local -a flags=()
     [[ ${DRYRUN:-0} == 1 ]] && flags+=(--dry-run)
     option.is_set -R && flags+=(--read-only)
-    exec python3 -IB "$WORKDIR/maildir/serve.py" "${MAILDIRS:a}" "${flags[@]}"
+    option.is_set --json && flags+=(--json)
+    exec python3 -IB "$WORKDIR/maildir/serve.py" "${MAILDIRS:a}" "${flags[@]}" "${option_params[@]}"
 }
