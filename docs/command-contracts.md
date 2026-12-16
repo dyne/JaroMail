@@ -39,20 +39,28 @@ This file documents current behavior from `src/jaro` and `src/zlibs/*` without r
 
 ## Local IMAP bridge (`serve`)
 
-- `serve`: generates local Dovecot config in `$MAILDIRS/.imap` and serves existing Maildirs over localhost IMAP.
-- IO: reads local Maildir tree; writes `$MAILDIRS/.imap/dovecot.conf`, `$MAILDIRS/.imap/passwd`, and runtime logs/state.
-- Network scope: loopback-only (`127.0.0.1`) with generated local credentials; no POP3/LMTP/submission surfaces.
-- Requires Dovecot **2.4.x** and its matching `doveconf`/IMAP service for live
-  use. Unsupported versions fail before writing runtime files. A rejected
-  configuration is an error, never a successful skip.
-- Run as the mail owner, not root. Internal/login/auth-worker processes use
-  that user's identity and do not require chroot capabilities or system config.
-- `jaro -n serve` previews without bootstrap initialization, credential
-  generation, configuration writes, version probes or daemon startup.
-- A per-mail-root advisory lock is held through daemon shutdown. A second
-  launch, including config-only or a different port, cannot replace a live
-  instance's credentials. Busy ports are checked before configuration writes.
-  Do not delete `.imap/lock`; the OS releases ownership when the process exits.
+Run `jaro serve` as the mail owner. It starts a foreground Dovecot 2.4.x
+instance on `127.0.0.1:61443`. Install Python 3.9+, Dovecot's IMAP service,
+the ACL plugin and matching `doveconf`. Root is refused. The bridge only
+accepts local IMAP connections, with no TLS, submission or remote listener.
+
+- `jaro serve --read-only` (or `-R`) lets clients list and read mail. The
+  server denies flag changes, appends, copies, moves and expunges. In either
+  mode Dovecot maintains indexes and can move files from `new/` to `cur/`.
+- By default clients can edit messages in existing mailboxes. Create, rename
+  and remove folders locally. INBOX is the root Maildir. Named folders like
+  `known`, `priv`, `sent` and nested archives remain separate.
+- Both modes hide `incoming`, `outbox`, recovered queues and private trees
+  such as `Accounts`, `Groups`, `keyrings`, `cache`, `logs` and `.imap`.
+  Direct access to these names and their children is denied. Startup rejects
+  symlinked mailbox directories. Keep the folder layout stable while serving.
+- `jaro -n serve` previews the endpoint and access mode without probing
+  Dovecot, generating credentials or creating files.
+- Wait for `Ready:` before connecting. Startup checks the Dovecot master PID
+  and waits up to ten seconds for its IMAP greeting. Ctrl-C stops the child.
+  A per-profile lock stays held through shutdown, including during startup.
+  A second launch cannot rotate credentials even on a different port or in
+  config-only mode. Leave `.imap/lock` in place.
 - `JARO_SERVE_HOST` accepts `localhost` or `127.0.0.1`; `JARO_SERVE_PORT`
   defaults to 61443 (1024–65535); `JARO_SERVE_MAX_CONNECTIONS` defaults to 4
   (1–16). `JARO_SERVE_USER` defaults to `jaro`; `JARO_SERVE_PASSWORD` can
@@ -63,38 +71,28 @@ This file documents current behavior from `src/jaro` and `src/zlibs/*` without r
 - `JARO_SERVE_CONFIG_ONLY=1` renders without launching; Dovecot is optional for
   this mode, but any available tools must accept the configuration. The live
   test skips with exit 77 only when its required version/tools are unavailable.
-- Test coverage: `test-serve-config.sh` covers CLI, validation and dry-run;
-  `test-serve-dovecot.sh` starts real Dovecot and checks folder listing/nesting,
-  exact message routing, persistent flag changes, deletion/expunge, delivery
-  into an already selected Maildir, same-user credential-file login, runtime
-  ownership and signal shutdown. It can use `SIEVE_DEPS_PREFIX` for
-  the existing 2.4 installation and `JARO_SERVE_TEST_TMPDIR` for a short private
-  test parent. No external mail server is contacted.
-- IMAP clients can change flags, move or delete messages as usual. Selecting a
-  folder can move `new/` files into `cur/`; the bridge does not promise a
-  read-only filesystem. INBOX is a separate root Maildir; existing mail remains
-  accessible in named folders such as `known` and `priv`.
+- Run `extras/test/test-serve-config.sh` for CLI and failure cases and
+  `extras/test/test-serve-dovecot.sh` for live access, simultaneous clients
+  and shutdown. Set `SIEVE_DEPS_PREFIX` to an existing Dovecot 2.4 prefix
+  and `JARO_SERVE_TEST_TMPDIR` to a short private path if needed.
 
 ### Same-user credential file
 
-`serve` prints a `Credentials:` path pointing to the existing
-`$MAILDIRS/.imap/passwd` file (`$JAROMAILDIR/.imap/passwd` when that override is
-set). This is the filesystem credential cookie for local clients running as
-the mail owner. The runtime directory is created with mode 0700 and the file
-with mode 0600. The file contains one line in Dovecot passwd-file format:
+`Credentials:` gives the path to `$MAILDIRS/.imap/passwd`. The bridge never
+prints the password. The directory is private (0700). The credential file
+is readable only by the owner (0600) and contains one line:
 
 ```text
 username:{PLAIN}password
 ```
 
-The default username is `jaro`; `JARO_SERVE_USER` overrides it.
-`JARO_SERVE_PASSWORD` overrides the password; otherwise a fresh random password
-is generated when configuration is written. Config-only mode also writes these
-credentials. A rejected competing launch leaves the running server's credentials
-unchanged. The file remains after shutdown and is replaced by the next generated
-configuration, so its presence does not mean that a server is running. Clients
-should reread it for a new server session. These credentials are separate from
-account passwords and the OS keyring.
+The stable paths `.imap/passwd` and `.imap/dovecot.conf` follow a single
+`current` link to a private session directory. The bridge switches that link
+after validation and, for live launches, the IMAP greeting. A rejected
+configuration or failed startup leaves the previous pair in place.
+Config-only mode publishes a pair without announcing readiness. The files
+remain after shutdown. Reread them for each session, and use the readiness
+line to determine when to connect.
 
 For example, after starting `jaro serve` with an explicit `JAROMAILDIR`, a
 same-user Python client can read the cookie without scraping terminal output:

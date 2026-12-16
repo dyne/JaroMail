@@ -74,10 +74,12 @@ See [message snapshots](jaro.1.md#message-snapshots) for restore instructions.
 
 ## Connect another mail client
 
-Install Dovecot 2.4.x with its IMAP service. Run `jaro -n serve` to inspect
-the configuration, then `jaro serve` as the mail owner. Point a client on the
-same machine at `127.0.0.1`, port `61443`, using the session credentials shown
-at startup. The connection is local and unencrypted. Press Ctrl-C to stop it.
+Install Dovecot 2.4.x with IMAP, the ACL plugin and `doveconf`.
+Run `jaro serve --read-only` as the mail owner. After `Ready:`, point your
+client at `127.0.0.1`, port `61443`, without TLS. The file listed under
+`Credentials:` contains `username:{PLAIN}password`. Enter just the password
+after `{PLAIN}`. Press Ctrl-C to stop. Omit `--read-only` to allow message
+edits and deletions in existing mailboxes.
 See [the IMAP bridge](command-contracts.md#local-imap-bridge-serve) for details.
 
 ## Check an account from a script
