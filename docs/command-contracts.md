@@ -217,6 +217,7 @@ Each request contains an integer `id`, a `method` and an optional `params` objec
 | --- | --- | --- |
 | `maildir.list` | None | `folders`, an array of root-relative folder names |
 | `maildir.create` | `folder` | The new root-relative `folder` |
+| `maildir.page` | `folder`, integer `limit` from 1 to 128, optional `cursor` | `rows`, `cursor`, `total`, `generation` |
 | `contacts.books` | None | `generation` and `books` |
 | `contacts.list` | `book` | `generation` and contact records with `id`, `revision`, `name`, `nickname`, `notes` and `addresses` |
 
@@ -236,7 +237,17 @@ Credentials travel over the caller-owned stdin channel and are never included in
 
 Contact writes use `contacts.create-book`, `contacts.rename-book` and `contacts.delete-book` with the book name and its generation. Rename also takes `name`. Use `contacts.put` and `contacts.delete` with `book`, `id` and `revision`. Put also takes `name`, `nickname`, `notes` and an array of `addresses`. Edits use the native contact editor, including filter refresh for the allow and block books. The error `contact_policy` means the contact was saved and the filter refresh failed. `contacts.complete` takes a literal `query` and optional `book`. `contacts.export` exports the specified book in vCard format.
 
-The Maildir API returns inventories in pages of up to 128 occurrences. Call `maildir.messages` with `folder` and reuse the response's `cursor` until it is null. Call `maildir.release` with the cursor if you stop early. A cursor expires after 60 seconds of inactivity. `maildir.file` accepts a supported `action`, a `destination` for moves and selected `items` with the native occurrence revision and the source directory's device and inode. The result reports a disposition for each occurrence.
+Call `maildir.messages` with `folder` for the streaming, unordered inventory. The method returns up to 128 occurrences per response. Reuse the response's `cursor` until it is null.
+
+When capabilities lists `maildir.page`, omit its `cursor` or use null to open an ordered snapshot. Rows carry `folder`, `part`, `name` and `revision`. They sort in descending UTF-16 code-unit order by Maildir key, then full filename, then part. The key is the filename before its first `:2,` delimiter. Rows that share a key carry `duplicateKey: true`, including copies on different pages.
+
+Use the latest cursor with the same folder and worker. Each successful continuation consumes its input token. The result keeps the snapshot's opaque `generation` and occurrence `total` until a null cursor ends traversal. `inventory_expired` tells the caller to reopen from the first page. It covers expired, released, consumed, wrong-folder and old-worker tokens as well as changes to the folder, `new` or `cur` directory that alter their identity or timestamps. The generation represents these directory attributes.
+
+The worker checks the revision of each occurrence it is about to return, without rescanning the directory or reading mail bodies. A missing row or changed revision, including a detectable edit in place, expires the snapshot even if directory attributes are unchanged. Changes elsewhere in the snapshot may go undetected while directory attributes remain unchanged. Use occurrence revisions for writes.
+
+Use `maildir.release` with the latest cursor from either inventory method to stop early. The worker reclaims expired cursors before processing requests after 60 seconds of inactivity, and releases them on worker exit. Ordered snapshots retain no descriptors between requests. The worker shares eight cursor slots between both methods. `maildir.page` supports paths up to 4,096 encoded bytes and 63 folder components, up to 16,384 rows per snapshot and a 16 MiB worker-wide snapshot budget. The budget counts 512 bytes plus 12 bytes per filename code point per row to cover cached data and sorting keys. `busy` means cursor slots or the shared budget are occupied. `limit` means a snapshot or a single row exceeds a bound. The encoded rows in a response consume less than 768 KiB, so nonfinal pages may contain fewer than the requested number of rows.
+
+`maildir.file` accepts a supported `action`, a `destination` for moves and selected `items` with the native occurrence revision and the source directory's device and inode. It checks those fields against the current filesystem before applying the write and reports a disposition for each occurrence.
 
 Search uses the native notmuch configuration for the selected root. `search.status` returns message count, index revision and lock status. `search.summary` takes `query` and `offset`. `search.messages` takes a query, an exclusion boolean and an offset when requesting all messages. `search.files` resolves the physical files for a query, and `search.busy` reports the index lock.
 

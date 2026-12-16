@@ -1,7 +1,9 @@
 """Local installed CLI contracts for the native stores, policy and Maildirs."""
 
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing, contextmanager
 import base64
+from collections import Counter
 import json
 import importlib.util
 from unittest.mock import patch
@@ -11,11 +13,25 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
+from types import SimpleNamespace
 import unittest
 
 PREFIX, WORK = map(Path, sys.argv[1:3])
-sys.argv[1:] = []
+del sys.argv[1:3]
 MSG = b"From: author@example.test\nTo: second@example.test\nMessage-ID: <fixture@example.test>\nSubject: fixture\n\nbody\n"
+
+
+def mobile_order(part, name):
+    """JavaScript compares the Phase 1 composite key as 16-bit code units."""
+    for char in "\0".join((name.split(":2,", 1)[0], name, part)):
+        code = ord(char)
+        if code < 0x10000:
+            yield code
+        else:
+            high, low = divmod(code - 0x10000, 1024)
+            yield 0xD800 + high
+            yield 0xDC00 + low
 
 
 class Contracts(unittest.TestCase):
@@ -213,25 +229,40 @@ class Contracts(unittest.TestCase):
         self.assertFalse((self.root / "Escape").exists())
         self.assertEqual(replies[8]["error"]["code"], "unsupported_method")
 
-    def test_stdio_paged_maildir_inventory_releases_abandoned_cursors(self):
-        inbox = self.md("Page fixture")
-        for n in range(300):
-            (inbox / "new" / str(n)).write_bytes(MSG)
+    @contextmanager
+    def stdio(self):
         worker = subprocess.Popen([PREFIX / "bin/jaro", "api", "--stdio"], env=self.env, cwd=self.root,
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         serial = 0
 
-        def request(method, params):
+        def request(method, params, *, wire=False):
             nonlocal serial
             serial += 1
             worker.stdin.write(json.dumps({"id": serial, "method": method, "params": params}).encode() + b"\n")
             worker.stdin.flush()
             self.assertTrue(select.select([worker.stdout], [], [], 10)[0])
-            reply = json.loads(worker.stdout.readline())
+            line = worker.stdout.readline()
+            reply = json.loads(line)
             self.assertEqual(reply["id"], serial)
-            return reply
+            return (reply, len(line)) if wire else reply
 
         try:
+            yield request
+        finally:
+            worker.stdin.close()
+            try:
+                self.assertEqual(worker.wait(timeout=5), 0)
+            finally:
+                if worker.poll() is None:
+                    worker.kill()
+                    worker.wait()
+                worker.stdout.close()
+
+    def test_stdio_paged_maildir_inventory_releases_abandoned_cursors(self):
+        inbox = self.md("Page fixture")
+        for n in range(300):
+            (inbox / "new" / str(n)).write_bytes(MSG)
+        with self.stdio() as request:
             folder = "Page fixture"
             first = request("maildir.messages", {"folder": folder})["result"]
             self.assertEqual(len(first["rows"]), 128)
@@ -250,15 +281,337 @@ class Contracts(unittest.TestCase):
                 if cursor is None:
                     break
             self.assertEqual(names, {str(n) for n in range(300)})
-        finally:
-            worker.stdin.close()
-            try:
-                self.assertEqual(worker.wait(timeout=5), 0)
-            finally:
-                if worker.poll() is None:
-                    worker.kill()
-                    worker.wait()
-                worker.stdout.close()
+
+    def test_stdio_ordered_maildir_pages_match_mobile_order(self):
+        flags = ("", "F", "S", "RS")
+        parts = ("cur", "new")
+        unusual = [
+            ("new", "file\nname"),
+            ("cur", "space name:2,F"),
+            ("new", os.fsdecode(b"\xff")),
+            ("new", "\U0001f600"),
+            ("cur", "\ue000"),
+            ("cur", "key:2,flag:2,S"),
+            ("new", "key:2,flag"),
+            ("new", "key"),
+        ]
+        with self.stdio() as request:
+            capabilities = request("capabilities", {})["result"]
+            self.assertEqual(capabilities["protocol"], 1)
+            self.assertIn("maildir.page", capabilities["methods"])
+            self.assertIn("maildir.messages", capabilities["methods"])
+            for count in (0, 30, 31, 10000):
+                with self.subTest(count=count):
+                    folder = f"Ordered {count}"
+                    inbox = self.md(folder)
+                    if count == 10000:
+                        names = unusual + [
+                            (parts[i % 2], f"{i // 4:05}:2,{flags[i // 2 % 4]}")
+                            for i in range(count - len(unusual))
+                        ]
+                    else:
+                        # The 31-row fixture has copies of the same key on
+                        # both sides of the 30-row boundary.
+                        names = [
+                            (parts[i % 2], f"same:2,{flags[i // 2 % 4]}{i // 2:02}")
+                            for i in range(count)
+                        ]
+                    for part, name in names:
+                        (inbox / part / name).write_bytes(MSG)
+                    (inbox / "new/.hidden").write_bytes(MSG)
+                    (inbox / "tmp/unpublished").write_bytes(MSG)
+                    (inbox / "cur/link").symlink_to("../tmp/unpublished")
+
+                    expected = sorted(names, key=lambda row: tuple(mobile_order(*row)), reverse=True)
+                    key_counts = Counter(name.split(":2,", 1)[0] for _, name in names)
+                    actual = []
+                    generation = None
+                    cursor = None
+                    while True:
+                        page = request("maildir.page", {"folder": folder, "limit": 30, "cursor": cursor})["result"]
+                        self.assertEqual(page["total"], count)
+                        self.assertEqual(len(page["rows"]), min(30, count - len(actual)))
+                        self.assertIsInstance(page["generation"], str)
+                        self.assertTrue(page["generation"])
+                        if generation is None:
+                            generation = page["generation"]
+                        self.assertEqual(page["generation"], generation)
+                        for row in page["rows"]:
+                            self.assertEqual(row["folder"], folder)
+                            self.assertRegex(row["revision"], r"^[0-9a-f]{64}$")
+                            part, name = row["part"], row["name"]
+                            self.assertIs(row.get("duplicateKey", False), key_counts[name.split(":2,", 1)[0]] > 1)
+                            actual.append((part, name))
+                        cursor = page["cursor"]
+                        if cursor is None:
+                            break
+                        self.assertLess(len(actual), count)
+                    self.assertEqual(actual, expected)
+
+            for limit in (None, False, 0, 129, 1.0, "30"):
+                with self.subTest(limit=limit):
+                    invalid = request("maildir.page", {"folder": "Ordered 0", "limit": limit})
+                    self.assertEqual(invalid["error"]["code"], "invalid_request")
+
+    def test_stdio_ordered_snapshot_restarts_on_folder_changes(self):
+        folder = "Changing"
+        inbox = self.md(folder)
+        self.md("Elsewhere")
+        for i in range(3):
+            (inbox / "new" / str(i)).write_bytes(MSG)
+        # A rename changes mtime even on filesystems with coarse timestamps.
+        os.utime(inbox / "new", ns=(1, 1))
+        params = {"folder": folder, "limit": 1}
+        with self.stdio() as request:
+            first = request("maildir.page", params)["result"]
+            token = first["cursor"]
+            matching = request("maildir.page", params)["result"]
+            self.assertEqual(matching["generation"], first["generation"])
+            request("maildir.release", {"cursor": matching["cursor"]})
+            foreign = request("maildir.page", dict(params, folder="Elsewhere", cursor=token))
+            self.assertEqual(foreign["error"]["code"], "inventory_expired")
+            legacy = request("maildir.messages", {"folder": folder, "cursor": token})
+            self.assertEqual(legacy["error"]["code"], "inventory_expired")
+
+            next_page = request("maildir.page", dict(params, cursor=token))["result"]
+            self.assertEqual(next_page["generation"], first["generation"])
+            replay = request("maildir.page", dict(params, cursor=token))
+            self.assertEqual(replay["error"]["code"], "inventory_expired")
+
+            (inbox / "new/0").rename(inbox / "cur/0:2,S")
+            stale = request("maildir.page", dict(params, cursor=next_page["cursor"]))
+            self.assertEqual(stale["error"]["code"], "inventory_expired")
+            new_page = request("maildir.page", params)["result"]
+            self.assertNotEqual(new_page["generation"], first["generation"])
+
+            inbox.rename(self.mail / "Previous")
+            self.md(folder)
+            replaced = request("maildir.page", dict(params, cursor=new_page["cursor"]))
+            self.assertEqual(replaced["error"]["code"], "inventory_expired")
+            self.assertEqual(request("maildir.page", params)["result"]["total"], 0)
+
+            (inbox / "new/a").write_bytes(MSG)
+            (inbox / "new/b").write_bytes(MSG)
+            abandoned = request("maildir.page", params)["result"]["cursor"]
+            self.assertTrue(abandoned)
+
+        with self.stdio() as request:
+            stale = request("maildir.page", dict(params, cursor=abandoned))
+            self.assertEqual(stale["error"]["code"], "inventory_expired")
+            self.assertEqual(request("maildir.page", params)["result"]["total"], 2)
+
+    def test_stdio_ordered_rows_are_revalidated_before_filing(self):
+        folder = "Revisions"
+        inbox = self.md(folder)
+        message = inbox / "new/source"
+        message.write_bytes(MSG)
+        folder_stat = inbox.stat()
+        directory = [str(folder_stat.st_dev), str(folder_stat.st_ino)]
+        params = {"folder": folder, "limit": 1}
+        with self.stdio() as request:
+            if "maildir.file" not in request("capabilities", {})["result"]["methods"]:
+                self.skipTest("maildir.file requires renameat2")
+            row, = request("maildir.page", params)["result"]["rows"]
+            item = dict(row, directory=directory)
+            edited = MSG + b"edited outside the worker\n"
+            message.write_bytes(edited)
+            filing = request("maildir.file", {"action": "flag", "items": [item]})
+            self.assertEqual(filing["result"]["outcomes"], ["stale"])
+            self.assertEqual(message.read_bytes(), edited)
+            self.assertFalse(any((inbox / "cur").iterdir()))
+
+            fresh, = request("maildir.page", params)["result"]["rows"]
+            filing = request("maildir.file", {"action": "flag", "items": [dict(fresh, directory=directory)]})
+            self.assertEqual(filing["result"]["outcomes"], ["moved"])
+            self.assertEqual((inbox / "cur/source:2,F").read_bytes(), edited)
+
+    def test_stdio_ordered_snapshot_splits_at_reply_byte_limit(self):
+        folder = "/".join(["\u00e9" * 100] * 12)
+        inbox = self.md(folder)
+        for i in range(129):
+            (inbox / "new" / f"{i:03d}").write_bytes(MSG)
+        params = {"folder": folder, "limit": 128}
+        with self.stdio() as request:
+            reply, cold_bytes = request("maildir.page", params, wire=True)
+            first = reply["result"]
+            self.assertLess(len(first["rows"]), 128)
+            self.assertGreater(len(first["rows"]), 0)
+            self.assertTrue(first["cursor"])
+            reply, warm_bytes = request("maildir.page", dict(params, cursor=first["cursor"]), wire=True)
+            last = reply["result"]
+            self.assertIsNone(last["cursor"])
+            self.assertEqual(last["generation"], first["generation"])
+            self.assertLess(cold_bytes, 769 * 1024)
+            self.assertLess(warm_bytes, 769 * 1024)
+            self.assertEqual(
+                [row["name"] for row in first["rows"] + last["rows"]],
+                [f"{i:03d}" for i in reversed(range(129))],
+            )
+            print(f"ordered byte cap fixture cold_wire_bytes={cold_bytes} warm_wire_bytes={warm_bytes}")
+
+    @contextmanager
+    def installed_mailstore(self):
+        runtime = PREFIX / "share/jaromail"
+        with patch.object(sys, "path", [str(runtime / "api"), str(runtime / "maildir"), *sys.path]):
+            import mailstore_api
+        with closing(mailstore_api.Mailstore(self.mail)) as store:
+            yield mailstore_api, store
+
+    def test_ordered_snapshot_expiry_cancellation_and_capacity(self):
+        folder = "Capacity"
+        inbox = self.md(folder)
+        for name in ("a", "b", "c"):
+            (inbox / "new" / name).write_bytes(MSG)
+        params = {"folder": folder, "limit": 1}
+        with self.installed_mailstore() as (module, store):
+            def expect_error(code, **extra):
+                with self.assertRaises(module.MailstoreApiError) as caught:
+                    store.operation("maildir.page", dict(params, **extra))
+                self.assertEqual(str(caught.exception), code)
+
+            now = 0
+            with patch.object(module, "time", SimpleNamespace(monotonic=lambda: now)):
+                token = store.operation("maildir.page", params)["cursor"]
+                now = 59
+                store.expire()
+                next_token = store.operation("maildir.page", dict(params, cursor=token))["cursor"]
+                self.assertTrue(next_token)
+                now = 60
+                store.expire()
+                self.assertIn(next_token, store.cursors)
+                now = 119
+                store.expire()
+                self.assertEqual(store.cursors, {})
+                expect_error("inventory_expired", cursor=next_token)
+
+            tokens = [store.operation("maildir.page", params)["cursor"] for _ in range(module.MAX_CURSORS)]
+            self.assertEqual(len(set(tokens)), module.MAX_CURSORS)
+            expect_error("busy")
+            for token in tokens:
+                self.assertEqual(store.operation("maildir.release", {"cursor": token}), {"released": True})
+                expect_error("inventory_expired", cursor=token)
+            self.assertEqual(store.cursors, {})
+
+            with patch.object(module, "MAX_ORDERED_ROWS", 2):
+                expect_error("limit")
+            with patch.object(module, "MAX_ORDERED_BYTES", 1):
+                expect_error("limit")
+            expect_error("invalid_resource", folder="/".join(["a"] * 64))
+            self.assertEqual(store.cursors, {})
+
+            original = store.operation("maildir.page", params)["cursor"]
+            weight = store.cursors[original].weight
+            with patch.object(module, "MAX_ORDERED_BYTES", weight):
+                expect_error("busy")
+                self.assertEqual(set(store.cursors), {original})
+                store.operation("maildir.release", {"cursor": original})
+                self.assertTrue(store.operation("maildir.page", params)["cursor"])
+
+    def test_ordered_snapshot_rejects_rename_during_scan(self):
+        folder = "Concurrent"
+        inbox = self.md(folder)
+        source = inbox / "new/source"
+        destination = inbox / "cur/source:2,S"
+        source.write_bytes(MSG)
+        os.utime(source.parent, ns=(1, 1))
+        initial_mtime = source.parent.stat().st_mtime_ns
+        with self.installed_mailstore() as (module, store):
+            scan = module.operations.part_messages
+            renamed = False
+
+            def rename_during_scan(*args):
+                nonlocal renamed
+                with closing(scan(*args)) as entries:
+                    for row in entries:
+                        if not renamed:
+                            self.assertEqual((row["part"], row["name"]), ("new", "source"))
+                            subprocess.run(["mv", "--", source, destination], check=True, timeout=5)
+                            renamed = True
+                        yield row
+
+            params = {"folder": folder, "limit": 1}
+            with patch.object(module.operations, "part_messages", rename_during_scan):
+                with self.assertRaisesRegex(module.MailstoreApiError, "^inventory_expired$"):
+                    store.operation("maildir.page", params)
+            self.assertTrue(renamed)
+            self.assertFalse(source.exists())
+            self.assertEqual(destination.read_bytes(), MSG)
+            self.assertNotEqual(source.parent.stat().st_mtime_ns, initial_mtime)
+            self.assertEqual(store.cursors, {})
+            row, = store.operation("maildir.page", params)["rows"]
+            self.assertEqual((row["part"], row["name"]), ("cur", "source:2,S"))
+
+    def test_ordered_snapshot_revalidates_visible_rows_with_equal_directory_stamps(self):
+        for change in ("rename", "rewrite"):
+            with self.subTest(change=change):
+                folder = f"Equal stamp {change}"
+                inbox = self.md(folder)
+                for name in ("a", "b", "c"):
+                    (inbox / "new" / name).write_bytes(MSG)
+                params = {"folder": folder, "limit": 1}
+                with self.installed_mailstore() as (module, store):
+                    page = store.operation("maildir.page", params)
+                    stamp = store.cursors[page["cursor"]].stamp
+                    with patch.object(module, "directory_stamp", return_value=stamp), \
+                         patch.object(module.operations.os, "scandir", wraps=os.scandir) as scans, \
+                         patch.object(module.operations, "occurrence", wraps=module.operations.occurrence) as stat_row:
+                        page = store.operation("maildir.page", dict(params, cursor=page["cursor"]))
+                        self.assertEqual([row["name"] for row in page["rows"]], ["b"])
+                        self.assertEqual(stat_row.call_count, 1)
+                        stat_row.reset_mock()
+
+                        source = inbox / "new/a"
+                        if change == "rename":
+                            source.rename(inbox / "cur/a:2,S")
+                            self.assertFalse(source.exists())
+                        else:
+                            source.write_bytes(MSG + b"externally edited\n")
+                            self.assertGreater(source.stat().st_size, len(MSG))
+                        with self.assertRaisesRegex(module.MailstoreApiError, "^inventory_expired$"):
+                            store.operation("maildir.page", dict(params, cursor=page["cursor"]))
+                        self.assertEqual(stat_row.call_count, 1)
+                        scans.assert_not_called()
+                    self.assertEqual(store.cursors, {})
+
+    def test_ordered_snapshot_scans_only_on_cold_page(self):
+        folder = "Scan counts"
+        inbox = self.md(folder)
+        for i in range(10000):
+            (inbox / "new" / f"{i:05d}").write_bytes(MSG)
+
+        params = {"folder": folder, "limit": 30}
+        proc_fds = Path("/proc/self/fd")
+        with self.installed_mailstore() as (module, store):
+            initial_fds = len(os.listdir(proc_fds)) if proc_fds.is_dir() else None
+            timings = []
+            encoded = []
+            scans = []
+            with patch.object(module.operations.os, "scandir", wraps=os.scandir) as scan:
+                for serial in range(1, 7):
+                    start = time.perf_counter_ns()
+                    page = store.operation("maildir.page", params)
+                    timings.append(time.perf_counter_ns() - start)
+                    envelope = {"id": serial, "result": page}
+                    encoded.append(len(json.dumps(envelope, ensure_ascii=True, separators=(",", ":"))) + 1)
+                    scans.append(scan.call_count)
+                    scan.reset_mock()
+                    self.assertEqual(page["total"], 10000)
+                    self.assertEqual(len(page["rows"]), 30)
+                    self.assertTrue(page["cursor"])
+                    if initial_fds is not None:
+                        self.assertEqual(len(os.listdir(proc_fds)), initial_fds)
+                    params["cursor"] = page["cursor"]
+            self.assertEqual(scans, [2, 0, 0, 0, 0, 0])
+            self.assertEqual(len(store.cursors), 1)
+            store.close()
+            self.assertEqual(store.cursors, {})
+            if initial_fds is not None:
+                self.assertEqual(len(os.listdir(proc_fds)), initial_fds)
+            retained_fds = 0 if initial_fds is not None else "unavailable"
+            print(
+                f"ordered 10000 rows cold_ns={timings[0]} warm_ns={timings[1:]} "
+                f"wire_bytes={encoded} part_scans={scans} retained_fd_delta={retained_fds}",
+            )
 
     def test_contact_and_group_revisions(self):
         def records(*args, **kwargs):

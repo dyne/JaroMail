@@ -173,20 +173,22 @@ def occurrence(fd, box, part, name):
     return {"folder": box, "part": part, "name": name, "revision": revision(info)}
 
 
+def part_messages(parent, box, part):
+    with os.scandir(parent) as entries:
+        for entry in entries:
+            if not entry.name.startswith(".") and entry.is_file(follow_symlinks=False):
+                try:
+                    yield occurrence(parent, box, part, entry.name)
+                except FileNotFoundError:
+                    continue
+
+
 def messages(root, box):
     with folder(root, box) as fd:
         for part in ("new", "cur"):
             parent = os.open(part, DIR, dir_fd=fd)
             try:
-                with os.scandir(parent) as entries:
-                    for e in entries:
-                        if not e.name.startswith(".") and e.is_file(
-                            follow_symlinks=False
-                        ):
-                            try:
-                                yield occurrence(parent, box, part, e.name)
-                            except FileNotFoundError:
-                                continue
+                yield from part_messages(parent, box, part)
             finally:
                 os.close(parent)
 
