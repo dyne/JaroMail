@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import select
 import signal
 import socket
 import stat
@@ -415,6 +416,95 @@ class ServeTests(unittest.TestCase):
             self.assertEqual(first.store("1", "+FLAGS", r"(\Flagged)")[0], "OK")
             second.noop()
             self.assertEqual(self.uids(second, "FLAGGED"), self.uids(first))
+
+    def test_stdio_change_feed_observes_imap_and_works_after_serve_stops(self):
+        self.maildir("feed-imap")
+        self.start()
+        worker = subprocess.Popen([str(REPO / "src/jaro"), "api", "--stdio"], env=self.env,
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        serial, previous = 0, {}
+
+        def request(method, params):
+            nonlocal serial
+            serial += 1
+            worker.stdin.write(json.dumps(dict(id=serial, method=method, params=params)).encode() + b"\n")
+            worker.stdin.flush()
+            self.assertTrue(select.select([worker.stdout], [], [], 5)[0])
+            reply = json.loads(worker.stdout.readline())
+            self.assertEqual(reply["id"], serial)
+            self.assertIn("result", reply)
+            return reply["result"]
+
+        def poll():
+            nonlocal previous
+            result = request("maildir.changes", previous)
+            previous = {"epoch": result["epoch"], "since": result["sequence"]}
+            return result
+
+        def affected(arrival):
+            result = poll()
+            self.assertFalse(result["reset"], result)
+            self.assertEqual(result["folders"],
+                             [{"folder": "feed-imap", "present": True, "arrival": arrival}])
+
+        def verify_unread(total, unread):
+            job = request("jobs.start", {"kind": "maildir.unread", "args": {"folders": ["feed-imap"]}})["job"]
+            deadline = time.monotonic() + 5
+            while True:
+                status = request("jobs.status", {"job": job})
+                if status["state"] != "running":
+                    break
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(.01)
+            self.assertEqual(status["state"], "complete", status)
+            result, = status["result"]["folders"]
+            page = request("maildir.page", {"folder": "feed-imap", "limit": 4})
+            self.assertEqual(result, {"folder": "feed-imap", "total": total, "unread": unread,
+                                      "generation": page["generation"]})
+            self.assertTrue(request("jobs.release", {"job": job})["released"])
+
+        try:
+            with imaplib.IMAP4("127.0.0.1", self.port, timeout=3) as client:
+                self.assertEqual(client.login("fixture", "test-password")[0], "OK")
+                self.assertEqual(client.select("feed-imap")[0], "OK")
+                self.assertTrue(poll()["reset"])
+                self.assertEqual(client.append("feed-imap", None, None, self.original)[0], "OK")
+                affected("unknown")
+                verify_unread(1, 1)
+                uid, = self.uids(client)
+                self.assertEqual(client.uid("store", uid, "+FLAGS.SILENT", r"(\Seen)")[0], "OK")
+                affected("none")
+                verify_unread(1, 0)
+                self.assertEqual(client.uid("store", uid, "+FLAGS.SILENT", r"(\Deleted)")[0], "OK")
+                self.assertEqual(client.expunge()[0], "OK")
+                affected("none")
+                verify_unread(0, 0)
+            self.proc.terminate()
+            self.assertEqual(self.proc.wait(timeout=5), 143, self.diagnostics())
+            self.assertFalse(self.status()["running"])
+            time.sleep(.1)
+            self.assertEqual(poll()["folders"], [])
+            self.assertEqual(request("capabilities", {})["protocol"], 1)
+            self.deliver("feed-imap", "after-stop", self.original)
+            affected("unknown")
+            # Use the same native delivery entry point as maintenance without
+            # requiring the installed CLI's profile templates in this source fixture.
+            deliver = ('source "$JAROWORKDIR/zlibs/bootstrap" source && '
+                       'source "$JAROWORKDIR/zlibs/maildirs" && deliver feed-imap')
+            native = subprocess.run(["zsh", "-fc", deliver],
+                                    input=self.original, env=self.env, capture_output=True, timeout=10)
+            self.assertEqual(native.returncode, 0, native.stderr)
+            affected("unknown")
+            verify_unread(2, 2)
+        finally:
+            worker.stdin.close()
+            try:
+                self.assertEqual(worker.wait(timeout=5), 0)
+            finally:
+                if worker.poll() is None:
+                    worker.kill()
+                    worker.wait(timeout=5)
+                worker.stdout.close()
 
     def test_flag_updates_persist_in_maildir_and_after_reconnect(self):
         self.start()

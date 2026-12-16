@@ -1,5 +1,6 @@
 """Serve streaming and ordered native Maildir inventories."""
 
+from collections import OrderedDict
 from contextlib import closing, contextmanager, ExitStack
 from dataclasses import dataclass
 import hashlib
@@ -7,13 +8,16 @@ from itertools import islice
 import json
 import os
 import secrets
+from threading import Lock
 import time
 from typing import Iterator, Optional
 
+import mail_changes
 import operations
+from profile_api import ProfileApiError
 
 
-METHODS = ("maildir.messages", "maildir.release", "maildir.page")
+METHODS = ("maildir.messages", "maildir.release", "maildir.page", "maildir.changes")
 MAX_CURSORS = 8
 PAGE_ROWS = 128
 PAGE_BYTES = 768 * 1024
@@ -21,6 +25,10 @@ CURSOR_SECONDS = 60
 MAX_ORDERED_ROWS = 16_384
 MAX_ORDERED_BYTES = 16 * 1024 * 1024
 MAX_ORDERED_DEPTH = 63
+UNREAD_JOB = "maildir.unread"
+MAX_UNREAD_FOLDERS = 16
+MAX_UNREAD_ENTRIES = 1_000_000
+MAX_UNREAD_CACHE = 2048
 
 
 class MailstoreApiError(Exception):
@@ -42,6 +50,7 @@ class OrderedCursor:
     stamp: tuple
     weight: int
     generation: str
+    notice: Optional[tuple] = None
     expires: float = 0
     offset: int = 0
 
@@ -58,17 +67,22 @@ def ordered_key(row):
 
 
 def directory_stamp(folder, parts):
-    stamp = []
-    for fd in (folder, *parts.values()):
-        info = os.fstat(fd)
-        stamp.append((info.st_dev, info.st_ino, info.st_ctime_ns, info.st_mtime_ns))
-    return tuple(stamp)
+    return tuple(operations.directory_stamp(os.fstat(fd)) for fd in (folder, *parts.values()))
+
+
+def inventory_generation(stamp, notice):
+    identity = stamp if notice is None else (stamp, notice)
+    return hashlib.sha256(repr(identity).encode("ascii")).hexdigest()
 
 
 class Mailstore:
-    def __init__(self, root):
+    def __init__(self, root, changes=None):
         self.root = root
         self.cursors = {}
+        self.changes = changes
+        self.unread_cache = OrderedDict()
+        self.unread_active = set()
+        self.unread_lock = Lock()
 
     def release(self, token):
         cursor = self.cursors.pop(token, None)
@@ -78,6 +92,8 @@ class Mailstore:
     def close(self):
         for token in tuple(self.cursors):
             self.release(token)
+        if self.changes is not None:
+            self.changes.close()
 
     def expire(self):
         now = time.monotonic()
@@ -162,7 +178,8 @@ class Mailstore:
                     current = operations.occurrence(parts[part], cursor.folder, part, row["name"])
                     if current["revision"] != row["revision"]:
                         return False
-                return directory_stamp(folder, parts) == cursor.stamp
+                return (directory_stamp(folder, parts) == cursor.stamp
+                        and self.notice(cursor.folder) == cursor.notice)
         except (OSError, ValueError, MailstoreApiError):
             return False
 
@@ -172,6 +189,7 @@ class Mailstore:
         )
         rows = []
         weight = 0
+        notice = self.notice(name)
         try:
             with self.ordered_folder(name) as (folder, parts):
                 stamp = directory_stamp(folder, parts)
@@ -195,8 +213,79 @@ class Mailstore:
         for before, after in zip(rows, islice(rows, 1, None)):
             if maildir_key(before) == maildir_key(after):
                 before["duplicateKey"] = after["duplicateKey"] = True
-        generation = hashlib.sha256(repr(stamp).encode("ascii")).hexdigest()
-        return OrderedCursor(name, rows, stamp, weight, generation)
+        generation = inventory_generation(stamp, notice)
+        return OrderedCursor(name, rows, stamp, weight, generation, notice)
+
+    def notice(self, folder):
+        return self.changes.marker(folder) if self.changes is not None else None
+
+    def scan_unread(self, parts):
+        scanned = total = unread = 0
+        for fd in parts.values():
+            with os.scandir(fd) as entries:
+                for entry in entries:
+                    scanned += 1
+                    if scanned > MAX_UNREAD_ENTRIES:
+                        raise MailstoreApiError("limit")
+                    if operations.visible_message(entry):
+                        total += 1
+                        unread += "S" not in operations.maildir_flags(entry.name)
+        return total, unread
+
+    def unread_folder(self, name):
+        with self.unread_lock:
+            if name in self.unread_active:
+                raise MailstoreApiError("busy")
+            self.unread_active.add(name)
+        try:
+            notice = self.notice(name)
+            with self.ordered_folder(name) as (folder, parts):
+                stamp = directory_stamp(folder, parts)
+                # Ignore unrelated directory mtime changes from mailbox indexes.
+                key = (stamp[0][:2], stamp[1:], notice)
+                with self.unread_lock:
+                    cached = self.unread_cache.get(name) if notice is not None else None
+                if cached is not None and cached[0] == key:
+                    total, unread = cached[1]
+                else:
+                    total, unread = self.scan_unread(parts)
+            try:
+                with self.ordered_folder(name) as (folder, parts):
+                    if directory_stamp(folder, parts) != stamp or self.notice(name) != notice:
+                        raise MailstoreApiError("inventory_expired")
+            except (OSError, ValueError) as error:
+                raise MailstoreApiError("inventory_expired") from error
+            if notice is not None:
+                with self.unread_lock:
+                    self.unread_cache[name] = (key, (total, unread))
+                    self.unread_cache.move_to_end(name)
+                    if len(self.unread_cache) > MAX_UNREAD_CACHE:
+                        self.unread_cache.popitem(last=False)
+            return dict(folder=name, generation=inventory_generation(stamp, notice),
+                        total=total, unread=unread)
+        except (OSError, ValueError) as error:
+            raise MailstoreApiError("invalid_resource") from error
+        finally:
+            with self.unread_lock:
+                self.unread_active.remove(name)
+
+    def unread(self, params):
+        folders = params.get("folders")
+        try:
+            if (not isinstance(folders, list) or not 1 <= len(folders) <= MAX_UNREAD_FOLDERS
+                    or any(not isinstance(name, str) or len(os.fsencode(name)) > 4096
+                           or name.count("/") >= MAX_ORDERED_DEPTH for name in folders)
+                    or len(set(folders)) != len(folders)):
+                raise ProfileApiError("invalid_request")
+        except UnicodeError as error:
+            raise ProfileApiError("invalid_request") from error
+        result = []
+        for name in folders:
+            try:
+                result.append(self.unread_folder(name))
+            except MailstoreApiError as error:
+                result.append(dict(folder=name, error=dict(code=str(error))))
+        return dict(folders=result)
 
     def ordered_page(self, params):
         folder, limit = params.get("folder"), params.get("limit")
@@ -246,6 +335,16 @@ class Mailstore:
             return self.page(params)
         if method == "maildir.page":
             return self.ordered_page(params)
+        if method == "maildir.changes":
+            epoch, since = params.get("epoch"), params.get("since")
+            if epoch is None and since is None:
+                since = 0
+            elif (not isinstance(epoch, str) or len(epoch) != 32
+                  or type(since) is not int or not 0 <= since <= mail_changes.MAX_SEQUENCE):
+                raise MailstoreApiError("invalid_request")
+            if self.changes is None:
+                self.changes = mail_changes.ChangeFeed(self.root)
+            return self.changes.since(epoch, since)
         cursor = params.get("cursor")
         if not isinstance(cursor, str) or len(cursor) != 32:
             raise MailstoreApiError("invalid_request")
