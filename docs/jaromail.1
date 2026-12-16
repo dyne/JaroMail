@@ -936,6 +936,25 @@ Wait for \f[CR]Ready:\f[R], then connect a local IMAP client to
 Set \f[CR]JARO_SERVE_PORT\f[R] to change the port.
 Press Ctrl\-C to stop.
 .PP
+For background use, run \f[CR]jaro serve start \-\-read\-only\f[R].
+Use the same \f[CR]JAROMAILDIR\f[R] with
+\f[CR]jaro serve status \-\-json\f[R], \f[CR]jaro serve restart\f[R] and
+\f[CR]jaro serve stop\f[R].
+Restart keeps a running session\[cq]s read\-only setting.
+Use \f[CR]jaro serve check\f[R] to validate the configuration or
+\f[CR]jaro serve config\f[R] to write a new configuration and
+credentials without starting IMAP.
+.PP
+Clients can discover Sent (\f[CR]sent\f[R]), Drafts
+(\f[CR]postponed\f[R]), Trash (\f[CR]trash\f[R]), Junk (\f[CR]Spam\f[R],
+or an existing \f[CR]zz.spam\f[R] when \f[CR]Spam\f[R] is absent) and
+Archive (\f[CR]archive\f[R]).
+IDLE notifies clients of new mail in the selected folder.
+If you have run \f[CR]jaro index\f[R], the bridge refreshes the local
+Notmuch index in the background as messages and flags change.
+Automatic refreshes skip Notmuch hooks and retry when another writer
+holds the lock.
+.PP
 The server enforces read\-only access even if a client requests write
 access.
 Omit \f[CR]\-\-read\-only\f[R] to allow clients to manage folders,

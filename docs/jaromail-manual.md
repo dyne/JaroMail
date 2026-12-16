@@ -559,6 +559,19 @@ JAROMAILDIR="$HOME/Mail" jaro serve --read-only
 Wait for `Ready:`, then connect a local IMAP client to `127.0.0.1:61443`
 without TLS. Set `JARO_SERVE_PORT` to change the port. Press Ctrl-C to stop.
 
+For background use, run `jaro serve start --read-only`. Use the same
+`JAROMAILDIR` with `jaro serve status --json`, `jaro serve restart` and
+`jaro serve stop`. Restart keeps a running session's read-only setting.
+Use `jaro serve check` to validate the configuration or `jaro serve config`
+to write a new configuration and credentials without starting IMAP.
+
+Clients can discover Sent (`sent`), Drafts (`postponed`), Trash (`trash`),
+Junk (`Spam`, or an existing `zz.spam` when `Spam` is absent) and Archive
+(`archive`). IDLE notifies clients of new mail in the selected folder.
+If you have run `jaro index`, the bridge refreshes the local Notmuch index
+in the background as messages and flags change. Automatic refreshes skip
+Notmuch hooks and retry when another writer holds the lock.
+
 The server enforces read-only access even if a client requests write access.
 Omit `--read-only` to allow clients to manage folders, change flags, copy,
 move and delete messages. Dovecot can still update indexes and move

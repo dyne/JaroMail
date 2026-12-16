@@ -119,6 +119,13 @@ the mail owner. Wait for `Ready:` before connecting. Use `--read-only`
 or `-R` to prevent client changes to messages and folders. Both modes
 hide private directories and queues.
 
+`serve start [--read-only]` runs in the background. Use `serve status [--json]`
+to check readiness, `serve restart` to renew the session or `serve stop` to
+shut it down. `serve check` validates the configuration. `serve config`
+writes it and fresh credentials without launching Dovecot.
+The bridge advertises special-use folders, supports IMAP IDLE and updates
+an existing local Notmuch index.
+
 Same-user clients can read the mode-0600
 `MAIL_ROOT/.imap/passwd` credential file, containing `username:{PLAIN}password`.
 The `Credentials:` startup line gives its path. `JARO_SERVE_USER` defaults to

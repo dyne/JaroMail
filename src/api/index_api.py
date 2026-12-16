@@ -16,7 +16,7 @@ source "$JAROWORKDIR/zlibs/bootstrap" source || exit 1
 newlock "$MAILDIRS/cache/notmuch-index" || exit $?
 { rc=0
   scan_index() { timeout --kill-after=5s 120s notmuch --config="$MAILDIRS/notmuch-config" new --quiet "$@" }
-  scan_index || rc=1
+  scan_index "${@:2}" || rc=1
   if [[ -n "$1" && $rc = 0 ]]; then
     timeout --kill-after=5s 120s python3 -I -B "$1" || rc=1
     scan_index --full-scan || rc=1
@@ -24,6 +24,14 @@ newlock "$MAILDIRS/cache/notmuch-index" || exit $?
 } always { unlock "$MAILDIRS/cache/notmuch-index" || rc=1 }
 exit $rc
 '''
+
+
+def refresh_command(workdir, root, *, reconcile=False, automatic=False):
+    env = dict(os.environ, JAROWORKDIR=str(workdir), JAROMAILDIR=str(root), QUIET="1")
+    command = ["zsh", "-fc", REFRESH, "jaro-api-index", workdir / "api/reconcile.py" if reconcile else ""]
+    if automatic:
+        command.append("--no-hooks")
+    return command, env
 
 
 def refresh(workdir, root, args):
@@ -40,8 +48,7 @@ def refresh(workdir, root, args):
         if ident is not None and (not isinstance(ident, str) or "\0" in ident or len(ident.encode()) > 4096):
             raise ProfileApiError("invalid_resource")
     payload = json.dumps(stale).encode("utf-8")
-    env = dict(os.environ, JAROWORKDIR=str(workdir), JAROMAILDIR=str(root), QUIET="1")
-    command = ["zsh", "-fc", REFRESH, "jaro-api-index", workdir / "api/reconcile.py" if stale else ""]
+    command, env = refresh_command(workdir, root, reconcile=bool(stale))
     try:
         result = subprocess.run(command, input=payload, env=env, timeout=390,
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

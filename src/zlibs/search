@@ -26,10 +26,10 @@
 
 
 # internal use
-contact_index_exclusions() {
+index_exclusions() {
     reply=(contacts.sqlite contacts.sqlite-journal contacts.sqlite-wal contacts.sqlite-shm
            .contacts.sqlite.init.lock .contacts.sqlite.import .contacts.sqlite.import-journal
-           '/[.]abook$/')
+           '/[.]abook$/' .imap)
 }
 
 notmuch_run() {
@@ -39,7 +39,7 @@ notmuch_run() {
         local -a ignored reply
         configured=$(notmuch --config="$MAILDIRS"/notmuch-config config get new.ignore) || return $?
         ignored=( "${(@f)configured}" )
-        contact_index_exclusions
+        index_exclusions
         for entry in "${reply[@]}"; do
             if (( ! ${ignored[(Ie)$entry]} )); then
                 ignored+=( "$entry" )
@@ -90,7 +90,7 @@ nm_setup() {
 
     rm -f "$nm_conf"
     local -a reply
-    contact_index_exclusions
+    index_exclusions
     cat <<EOF > "$nm_conf"
 [database]
 path=$MAILDIRS

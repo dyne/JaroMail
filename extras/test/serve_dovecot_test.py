@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise the real rootless daemon, authentication and runtime ownership."""
 import imaplib
+import json
 import os
 from pathlib import Path
 import re
@@ -53,8 +54,8 @@ class ServeTests(unittest.TestCase):
         self.log.close()
         self.temp.cleanup()
 
-    def run_jaro(self, **overrides):
-        return subprocess.run([str(REPO / "src/jaro"), "serve"],
+    def run_jaro(self, *args, **overrides):
+        return subprocess.run([str(REPO / "src/jaro"), "serve", *args],
                               env=dict(self.env, **overrides), capture_output=True,
                               text=True, timeout=10)
 
@@ -120,6 +121,138 @@ class ServeTests(unittest.TestCase):
                 name = re.sub(rb'\\(["\\])', rb'\1', name[1:-1])
             names.add(name.decode("ascii"))
         return names
+
+    def status(self):
+        result = self.run_jaro("status", "--json", JARO_SERVE_PORT="")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("test-password", result.stdout)
+        self.assertNotIn("fixture", result.stdout)
+        return json.loads(result.stdout)
+
+    def test_background_lifecycle(self):
+        self.assertFalse(self.status()["running"])
+        self.assertEqual(self.run_jaro("config").returncode, 0)
+        self.assertFalse(self.status()["running"])
+        try:
+            launched = self.run_jaro("start", "-R")
+            self.assertEqual(launched.returncode, 0, launched.stderr)
+            self.assertIn("Ready:", launched.stdout)
+            state = self.status()
+            self.assertTrue(state["running"] and state["ready"] and state["read_only"])
+            self.assertEqual(state["index"], "off")
+            self.assertEqual((state["protocol"], state["host"], state["port"]),
+                             ("imap", "127.0.0.1", self.port))
+            self.assertNotEqual(self.run_jaro("start").returncode, 0)
+            self.assertEqual(self.run_jaro("check").returncode, 0)
+            self.assertEqual(self.run_jaro("-n", "stop").returncode, 0)
+            self.assertEqual(self.status()["pid"], state["pid"])
+            restarted = self.run_jaro("restart", JARO_SERVE_PORT="")
+            self.assertEqual(restarted.returncode, 0, restarted.stderr)
+            self.assertNotEqual(self.status()["pid"], state["pid"])
+            with imaplib.IMAP4("127.0.0.1", self.port, timeout=3) as client:
+                client.login("fixture", "test-password")
+                self.assertEqual(client.create("forbidden")[0], "NO")
+        finally:
+            self.assertEqual(self.run_jaro("stop").returncode, 0)
+        self.assertFalse(self.status()["running"])
+        with self.assertRaises(OSError):
+            socket.create_connection(("127.0.0.1", self.port), timeout=.2)
+        self.assertEqual(self.run_jaro("stop").returncode, 0)
+        self.assertFalse((self.mail / "notmuch-config").exists())
+        self.assertFalse((self.mail / ".notmuch").exists())
+
+    def test_stale_runtime_cannot_signal_unrelated_process(self):
+        runtime = self.mail / ".imap"
+        runtime.mkdir(mode=0o700)
+        (runtime / "run").mkdir()
+        with subprocess.Popen(["sleep", "30"]) as other:
+            try:
+                (runtime / "run/master.pid").write_text(str(other.pid))
+                self.assertFalse(self.status()["running"])
+                self.assertEqual(self.run_jaro("stop").returncode, 0)
+                self.assertIsNone(other.poll())
+            finally:
+                other.terminate()
+
+    def test_special_use_folders(self):
+        self.maildir("zz.spam")
+        self.start()
+        with imaplib.IMAP4("127.0.0.1", self.port, timeout=3) as client:
+            client.login("fixture", "test-password")
+            self.assertIn(b"SPECIAL-USE", client.capability()[1][0].split())
+            response = client.list()[1]
+            for role, name in [(b"Sent", b"sent"), (b"Drafts", b"postponed"),
+                               (b"Trash", b"trash"), (b"Junk", b"zz.spam"),
+                               (b"Archive", b"archive")]:
+                matches = [line.split(b' "/" ')[1].strip(b'"') for line in response
+                           if b"\\" + role in line.split(b")")[0]]
+                self.assertEqual(matches, [name], response)
+
+    def test_idle_reports_local_delivery(self):
+        self.start()
+        with imaplib.IMAP4("127.0.0.1", self.port, timeout=6) as client:
+            client.login("fixture", "test-password")
+            self.assertTrue(any(b"\\Junk" in line for line in client.list('""', "Spam")[1]))
+            self.assertIn("IDLE", client.capabilities)
+            self.assertEqual(client.select("known")[0], "OK")
+            client.send(b"watch IDLE\r\n")
+            self.assertTrue(client.readline().startswith(b"+"))
+            self.deliver("known", "during-idle", self.original)
+            while True:
+                line = client.readline()
+                if b"EXISTS" in line:
+                    self.assertEqual(line, b"* 2 EXISTS\r\n")
+                    break
+                self.assertTrue(line.startswith(b"*"), line)
+            client.send(b"DONE\r\n")
+            while True:
+                line = client.readline()
+                if not line.startswith(b"*"):
+                    self.assertTrue(line.startswith(b"watch OK"), line)
+                    break
+
+    def test_index_follows_imap_changes(self):
+        config = self.mail / "notmuch-config"
+        config.write_text(f"[database]\npath={self.mail}\n[user]\nname=Test\n"
+                          "primary_email=test@example.invalid\n[new]\ntags=unread\n"
+                          "ignore=tmp;cache;.imap;notmuch-config\n[maildir]\nsynchronize_flags=true\n")
+        command = ["notmuch", f"--config={config}"]
+        subprocess.run([*command, "new", "--quiet"], check=True, timeout=10)
+        (self.mail / "cache").mkdir()
+        hook = self.mail / ".notmuch/hooks/post-new"
+        hook.parent.mkdir(exist_ok=True)
+        hook.write_text('#!/bin/sh\ntouch "$JAROMAILDIR/hook-ran"\n')
+        hook.chmod(0o700)
+
+        def wait_count(query, count):
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                if int(subprocess.check_output([*command, "count", query], timeout=3)) == count:
+                    return
+                time.sleep(.15)
+            self.fail(f"Expected {count} for {query}, status {self.status()}")
+
+        lock = self.mail / "cache/notmuch-index.lock"
+        lock.touch()
+        self.start()
+        with imaplib.IMAP4("127.0.0.1", self.port, timeout=3) as client:
+            client.login("fixture", "test-password")
+            data = b"Message-ID: <live@example.invalid>\r\nSubject: live\r\n\r\nhello\r\n"
+            self.assertEqual(client.append("sent", None, None, data)[0], "OK")
+            client.select("sent")
+            deadline = time.monotonic() + 6
+            while self.status()["index"] != "busy":
+                self.assertLess(time.monotonic(), deadline, "index writer lock not respected")
+                time.sleep(.25)
+            wait_count("id:live@example.invalid", 0)
+            lock.unlink()
+            wait_count("id:live@example.invalid and tag:unread", 1)
+            self.assertEqual(client.store("1", "+FLAGS", r"(\Seen)")[0], "OK")
+            wait_count("id:live@example.invalid and not tag:unread", 1)
+            client.store("1", "+FLAGS", r"(\Deleted)")
+            client.expunge()
+            wait_count("id:live@example.invalid", 0)
+        self.assertFalse((self.mail / "hook-ran").exists())
 
     def test_config_login_mail_and_lifetime_lock(self):
         generated = self.run_jaro(JARO_SERVE_CONFIG_ONLY="1")

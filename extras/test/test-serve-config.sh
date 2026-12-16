@@ -149,9 +149,13 @@ check_previous() {
   cmp "$conf_path" "$tmp_root/conf.before"
   cmp "$passwd_path" "$tmp_root/passwd.before"
 }
-if jaro_source serve status > /dev/null 2>&1; then
-  print -u2 'unexpected operand accepted'; exit 1
-fi
+for bad in bogus 'status status' 'start --json' 'stop -R'; do
+  if jaro_source serve ${=bad} >/dev/null 2>&1; then
+    print -u2 "unexpected operand accepted: $bad"; exit 1
+  fi
+done
+jaro_source serve check >/dev/null
+check_previous
 [[ ! -e "$TEST_SERVE_LAUNCHES" ]]
 
 # Wrong versions and invalid configs must leave the published pair alone.
@@ -174,6 +178,10 @@ for cli in "$repo_root/src/jaro" "$prefix_root/bin/jaro"; do
     "$cli" -n serve > "$tmp_root/dry.log" 2>&1
   [[ ! -e "$dry_root" && ! -e "$TEST_SERVE_LAUNCHES" ]]
   assert_contains "$(cat "$tmp_root/dry.log")" 'Would serve' 'dry-run preview'
+  JAROMAILDIR="$dry_root" JAROWORKDIR="$work_root" "$cli" serve status --json |
+    python3 -c 'import json, sys; data = json.load(sys.stdin); assert not data["running"] and not data["ready"]'
+  JAROMAILDIR="$dry_root" JAROWORKDIR="$work_root" "$cli" serve stop >/dev/null
+  [[ ! -e "$dry_root" ]]
 done
 
 # Failed launch preserves its exit status and releases the runtime lock.
@@ -182,6 +190,11 @@ JARO_SERVE_PASSWORD=not-for-logs jaro_source serve > "$tmp_root/launch.log" 2>&1
 launch_status=$?
 set -e
 assert_equal "$launch_status" 37 'daemon exit propagated'
+if jaro_source serve start > "$tmp_root/start.log" 2>&1; then
+  print -u2 'failed background launch reported success'; exit 1
+else
+  assert_equal "$?" 37 'background daemon exit propagated'
+fi
 check_previous
 if grep -Eq 'Ready:|Password:|not-for-logs|Credentials:' "$tmp_root/launch.log"; then
   print -u2 'failed launch published connection details'; exit 1

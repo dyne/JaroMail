@@ -80,6 +80,19 @@ client at `127.0.0.1`, port `61443`, without TLS. The file listed under
 `Credentials:` contains `username:{PLAIN}password`. Enter just the password
 after `{PLAIN}`. Press Ctrl-C to stop. Omit `--read-only` to let the client
 change messages and manage folders.
+
+To leave the bridge running after the terminal closes, use the same mail
+profile for each command.
+
+```sh
+jaro serve check
+jaro serve start --read-only
+jaro serve status --json
+```
+
+IMAP clients can discover the special folders and use IDLE for new mail.
+An existing Notmuch index follows mail and flag changes automatically.
+Use `jaro serve restart` to start a fresh session or `jaro serve stop` to finish.
 See [the IMAP bridge](command-contracts.md#local-imap-bridge-serve) for details.
 
 ## Check an account from a script
