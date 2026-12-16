@@ -88,7 +88,7 @@ def execute(root_path, workdir, request):
             native.create_folder(root, request["destination"], workdir)
             return {"created": True}
         action = request["action"]
-        destination = request["destination"]
+        destination = request.get("destination")
         if destination is not None:
             ordinary(destination)
             try:
