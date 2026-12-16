@@ -237,12 +237,16 @@ class ServeTests(unittest.TestCase):
             listed = self.listed_mailboxes(client)
             self.assertIn("outbox-archive", listed)
             self.assertEqual(client.append("outbox-archive", None, None, self.original)[0], "OK")
-            for name in (*protected, ".imap", "Accounts"):
+            self.assertEqual(client.create("temporary")[0], "OK")
+            self.assertEqual(client.rename("temporary", "renamed")[0], "OK")
+            for name in (*protected, ".imap", "Accounts", ".notmuch"):
                 with self.subTest(folder=name):
                     self.assertNotIn(name, listed)
                     self.assertEqual(client.select(name)[0], "NO")
                     self.assertEqual(client.append(name, None, None, self.original)[0], "NO")
                     self.assertEqual(client.create(name + "/child")[0], "NO")
+                    self.assertEqual(client.rename("renamed", name + "/child")[0], "NO")
+            self.assertEqual(client.delete("renamed")[0], "OK")
             self.assertEqual(client.select("known")[0], "OK")
             self.assertEqual(client.copy("1", "outbox")[0], "NO")
         for folder in protected:

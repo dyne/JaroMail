@@ -78,8 +78,8 @@ Install Dovecot 2.4.x with IMAP, the ACL plugin and `doveconf`.
 Run `jaro serve --read-only` as the mail owner. After `Ready:`, point your
 client at `127.0.0.1`, port `61443`, without TLS. The file listed under
 `Credentials:` contains `username:{PLAIN}password`. Enter just the password
-after `{PLAIN}`. Press Ctrl-C to stop. Omit `--read-only` to allow message
-edits and deletions in existing mailboxes.
+after `{PLAIN}`. Press Ctrl-C to stop. Omit `--read-only` to let the client
+change messages and manage folders.
 See [the IMAP bridge](command-contracts.md#local-imap-bridge-serve) for details.
 
 ## Check an account from a script

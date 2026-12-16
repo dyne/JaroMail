@@ -560,16 +560,16 @@ Wait for `Ready:`, then connect a local IMAP client to `127.0.0.1:61443`
 without TLS. Set `JARO_SERVE_PORT` to change the port. Press Ctrl-C to stop.
 
 The server enforces read-only access even if a client requests write access.
-Omit `--read-only` to allow changes to flags, copies, moves and deletion of
-messages in existing folders. Dovecot can still update indexes and move
-messages from `new/` to `cur/` during reading. Manage folders locally.
+Omit `--read-only` to allow clients to manage folders, change flags, copy,
+move and delete messages. Dovecot can still update indexes and move
+messages from `new/` to `cur/` during reading.
 The bridge hides incoming and outgoing queues, account settings and private
 runtime folders. Use real directories for mailboxes, as symlinks are refused.
 
 The `Credentials:` line points to a private file containing
 `username:{PLAIN}password`. Use the password after the `{PLAIN}` prefix.
-The default username is `jaro`. Unless overridden with `JARO_SERVE_USER`
-and `JARO_SERVE_PASSWORD`, the bridge generates a new password each session.
+The username defaults to `jaro`. Set `JARO_SERVE_USER` to change it.
+The bridge generates a new password each session unless you set `JARO_SERVE_PASSWORD`.
 These credentials are independent of your email account. See the
 [serve contract](command-contracts.md#same-user-credential-file) for a client
 example and details about credential lifetime.

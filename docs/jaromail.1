@@ -938,11 +938,10 @@ Press Ctrl\-C to stop.
 .PP
 The server enforces read\-only access even if a client requests write
 access.
-Omit \f[CR]\-\-read\-only\f[R] to allow changes to flags, copies, moves
-and deletion of messages in existing folders.
+Omit \f[CR]\-\-read\-only\f[R] to allow clients to manage folders,
+change flags, copy, move and delete messages.
 Dovecot can still update indexes and move messages from \f[CR]new/\f[R]
 to \f[CR]cur/\f[R] during reading.
-Manage folders locally.
 The bridge hides incoming and outgoing queues, account settings and
 private runtime folders.
 Use real directories for mailboxes, as symlinks are refused.
@@ -950,10 +949,10 @@ Use real directories for mailboxes, as symlinks are refused.
 The \f[CR]Credentials:\f[R] line points to a private file containing
 \f[CR]username:{PLAIN}password\f[R].
 Use the password after the \f[CR]{PLAIN}\f[R] prefix.
-The default username is \f[CR]jaro\f[R].
-Unless overridden with \f[CR]JARO_SERVE_USER\f[R] and
-\f[CR]JARO_SERVE_PASSWORD\f[R], the bridge generates a new password each
-session.
+The username defaults to \f[CR]jaro\f[R].
+Set \f[CR]JARO_SERVE_USER\f[R] to change it.
+The bridge generates a new password each session unless you set
+\f[CR]JARO_SERVE_PASSWORD\f[R].
 These credentials are independent of your email account.
 See the serve contract for a client example and details about credential
 lifetime.
