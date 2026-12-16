@@ -126,9 +126,10 @@ static int open_directory(const char *path)
 	free(copy); return fd;
 }
 
-static int excluded(const char *name)
+static int excluded(const char *name, int at_root)
 {
-	return !strcmp(name, "Accounts") || !strcmp(name, "tmp") ||
+	return (at_root && !strcmp(name, ".imap")) ||
+		!strcmp(name, "Accounts") || !strcmp(name, "tmp") ||
 		!strcmp(name, ".outbox-state") || !strcmp(name, ".recovery-claims") ||
 		!strcmp(name, ".notmuch") || !strcmp(name, ".git") ||
 		!strcmp(name, ".password-store") || !strcmp(name, "keyrings");
@@ -206,7 +207,7 @@ static int scan(int fd, const char *prefix, struct inventory *list, unsigned dep
 		errno = 0; entry = readdir(dir);
 		if (!entry) { if (!errno) rc = 0; break; }
 		if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, "..")) continue;
-		if (!messages && excluded(entry->d_name)) continue;
+		if (!messages && excluded(entry->d_name, depth == 0)) continue;
 		if (interrupted || fstatat(fd, entry->d_name, &s, AT_SYMLINK_NOFOLLOW)) break;
 		if (S_ISLNK(s.st_mode)) break;
 		path = joined(prefix, entry->d_name); if (!path) break;
@@ -333,7 +334,7 @@ static int valid_path(const char *path)
 	copy = strdup(path); if (!copy) return -1;
 	for (part = strtok_r(copy, "/", &next); part; part = strtok_r(NULL, "/", &next)) {
 		if (!strcmp(part, ".") || !strcmp(part, "..") ||
-			(part != copy + (base - path) + 1 && excluded(part)) ||
+			(part != copy + (base - path) + 1 && excluded(part, part == copy)) ||
 			(part < copy + (parent - path) && (!strcmp(part, "new") || !strcmp(part, "cur")))) goto done;
 	}
 	rc = 0;

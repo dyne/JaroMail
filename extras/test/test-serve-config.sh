@@ -11,6 +11,7 @@ test_setup "${0}"
 cat > "$test_bin/dovecot" <<'EOF'
 #!/bin/sh
 if [ "$1" = --version ]; then echo "${TEST_DOVECOT_VERSION:-2.4.0}"; exit 0; fi
+[ -z "${JARO_SERVE_PASSWORD:-}" ] || exit 38
 echo launched >> "$TEST_SERVE_LAUNCHES"
 exit 37
 EOF
@@ -18,13 +19,7 @@ cat > "$test_bin/doveconf" <<'EOF'
 #!/bin/sh
 exit "${TEST_DOVECONF_EXIT:-0}"
 EOF
-cat > "$test_bin/lsof" <<'EOF'
-#!/bin/sh
-if [ "${TEST_SERVE_BUSY:-0}" = 1 ]; then
-  echo 'dovecot 123 user 1u IPv4 1 0t0 TCP 127.0.0.1:61444 (LISTEN)'
-fi
-EOF
-chmod +x "$test_bin"/{dovecot,doveconf,lsof}
+chmod +x "$test_bin"/{dovecot,doveconf}
 export TEST_SERVE_LAUNCHES="$tmp_root/launches"
 
 cleanup() {
@@ -59,7 +54,8 @@ assert_contains "${serve_out}" "Host: 127.0.0.1" "serve host response"
 assert_contains "${serve_out}" "Port: 61444" "serve port response"
 assert_contains "${serve_out}" "TLS: none" "serve tls response"
 assert_contains "${serve_out}" "User: jaro" "serve user response"
-assert_contains "${serve_out}" "Password: testpass" "serve password response"
+[[ "$serve_out" != *testpass* && "$serve_out" != *Password:* && "$serve_out" != *Ready:* ]] ||
+  { print -u2 'config-only leaked a password or claimed readiness'; exit 1; }
 assert_contains "${serve_out}" "Credentials: ${passwd_path}" "serve credential file response"
 assert_contains "${serve_out}" "Config: ${conf_path}" "serve config response"
 
@@ -122,6 +118,10 @@ set -e
 [[ "${bad_max_ec}" -ne 0 ]] || { print -- "ASSERT FAIL: invalid max connections accepted"; exit 1; }
 
 space_root="${tmp_root}/mail root with spaces"
+# A previous release used plain files instead of the current session link.
+mkdir -p "$space_root/.imap"
+print old > "$space_root/.imap/passwd"
+print old > "$space_root/.imap/dovecot.conf"
 space_out="$(
   JAROMAILDIR="${space_root}" \
   JAROWORKDIR="${work_root}" \
@@ -134,6 +134,7 @@ space_conf="${space_root}/.imap/dovecot.conf"
 space_conf_body="$(cat "${space_conf}")"
 assert_contains "${space_conf_body}" "mail_path = \"${space_root}\"" "serve quoted mail location"
 assert_contains "${space_out}" "Host: 127.0.0.1" "serve response with spaced root"
+[[ "$(cat "$space_root/.imap/passwd")" == 'jaro:{PLAIN}'?* ]]
 
 set +e
 JARO_SERVE_CONFIG_ONLY=1 JARO_SERVE_USER='bad:user' jaro_source serve >/dev/null 2>&1
@@ -141,26 +142,29 @@ bad_user_ec=$?
 set -e
 [[ "${bad_user_ec}" -ne 0 ]] || { print -- "ASSERT FAIL: invalid user with colon accepted"; exit 1; }
 
-# A busy listener must not rotate credentials or replace an existing config.
+# Only an accepted generation may replace a previously published pair.
 cp "$conf_path" "$tmp_root/conf.before"
 cp "$passwd_path" "$tmp_root/passwd.before"
-if TEST_SERVE_BUSY=1 JARO_SERVE_PORT=61444 JARO_SERVE_PASSWORD=replacement jaro_source serve >/dev/null 2>&1; then
-  print -u2 'busy port accepted'; exit 1
+check_previous() {
+  cmp "$conf_path" "$tmp_root/conf.before"
+  cmp "$passwd_path" "$tmp_root/passwd.before"
+}
+if jaro_source serve status > /dev/null 2>&1; then
+  print -u2 'unexpected operand accepted'; exit 1
 fi
-cmp "$conf_path" "$tmp_root/conf.before"
-cmp "$passwd_path" "$tmp_root/passwd.before"
 [[ ! -e "$TEST_SERVE_LAUNCHES" ]]
 
-# Wrong versions fail before creating a runtime; invalid config is a failure,
-# never a successful skip or a daemon launch.
+# Wrong versions and invalid configs must leave the published pair alone.
 if TEST_DOVECOT_VERSION=2.3.21 jaro_source serve >/dev/null 2>&1; then
   print -u2 'unsupported Dovecot accepted'; exit 1
 fi
-cmp "$passwd_path" "$tmp_root/passwd.before"
-if TEST_DOVECONF_EXIT=89 JARO_SERVE_CONFIG_ONLY=1 jaro_source serve >/dev/null 2>&1; then
+check_previous
+if TEST_DOVECONF_EXIT=89 JARO_SERVE_PORT=61449 JARO_SERVE_CONFIG_ONLY=1 jaro_source serve >/dev/null 2>&1; then
   print -u2 'invalid config accepted'; exit 1
 fi
 [[ ! -e "$TEST_SERVE_LAUNCHES" ]]
+
+check_previous
 
 # Dry-run uses the actual CLI/bootstrap on an absent root. It must not even
 # probe the unsupported daemon, and must work for source and installed wrappers.
@@ -174,9 +178,20 @@ done
 
 # Failed launch preserves its exit status and releases the runtime lock.
 set +e
-jaro_source serve > "$tmp_root/launch.log" 2>&1
+JARO_SERVE_PASSWORD=not-for-logs jaro_source serve > "$tmp_root/launch.log" 2>&1
 launch_status=$?
 set -e
 assert_equal "$launch_status" 37 'daemon exit propagated'
+check_previous
+if grep -Eq 'Ready:|Password:|not-for-logs|Credentials:' "$tmp_root/launch.log"; then
+  print -u2 'failed launch published connection details'; exit 1
+fi
+chmod 755 "$runtime_root"
+JARO_SERVE_CONFIG_ONLY=1 jaro_source serve -R > "$tmp_root/readonly.log" 2>&1
+zstat -H runtime_stat "$runtime_root"
+(( (runtime_stat[mode] & 8#777) == 8#700 ))
+assert_contains "$(cat "$tmp_root/readonly.log")" 'Access: read-only' 'read-only preview'
 JARO_SERVE_CONFIG_ONLY=1 jaro_source serve >/dev/null 2>&1
-print -- 'PASS: serve config, rootless settings, busy port, validation and dry-run'
+sessions=("$runtime_root"/session-*(/N))
+(( ${#sessions} == 1 ))
+print -- 'PASS: serve configuration, private credentials, rollback and dry-run'

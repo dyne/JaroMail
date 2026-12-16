@@ -549,30 +549,30 @@ verification commands.
 
 ### Serve local Maildirs over IMAP
 
-Run `JAROMAILDIR="$HOME/Mail" jaro serve` as the mail owner to expose that
-root through a local Dovecot 2.4.x instance. The default endpoint is
-`127.0.0.1:61443`; `JARO_SERVE_PORT` selects another unprivileged port.
-Stop the server with Ctrl-C. IMAP clients can list and select nested folders,
-read messages, update flags and delete/expunge messages. Mail delivered into
-a folder while it is selected becomes visible without restarting the server.
-These operations affect the actual Maildirs; use a client's read-only mode
-when appropriate.
+Install Python 3.9+ and Dovecot 2.4.x with IMAP, the ACL plugin and
+`doveconf`. Run the bridge as the mail owner. To browse an archive:
 
-The startup output includes a `Credentials:` path. Same-user clients can use
-the existing `$JAROMAILDIR/.imap/passwd` file as a filesystem credential cookie:
-it contains `username:{PLAIN}password` followed by a newline. The runtime
-directory is created with mode 0700 and the credential file with mode 0600.
-Remove the `{PLAIN}` scheme prefix before passing the password to an IMAP
-client. The default username is `jaro`, overridden by `JARO_SERVE_USER`.
+```sh
+JAROMAILDIR="$HOME/Mail" jaro serve --read-only
+```
 
-Unless `JARO_SERVE_PASSWORD` is set, a fresh random password is generated when
-configuration is written. Config-only mode also generates credentials; the
-file remains after shutdown, so its presence is not a liveness check. Clients
-must reread it for a new server session. A competing launch cannot replace a
-running instance's credentials. This local password is independent of account
-passwords and the OS keyring. See the
+Wait for `Ready:`, then connect a local IMAP client to `127.0.0.1:61443`
+without TLS. Set `JARO_SERVE_PORT` to change the port. Press Ctrl-C to stop.
+
+The server enforces read-only access even if a client requests write access.
+Omit `--read-only` to allow changes to flags, copies, moves and deletion of
+messages in existing folders. Dovecot can still update indexes and move
+messages from `new/` to `cur/` during reading. Manage folders locally.
+The bridge hides incoming and outgoing queues, account settings and private
+runtime folders. Use real directories for mailboxes, as symlinks are refused.
+
+The `Credentials:` line points to a private file containing
+`username:{PLAIN}password`. Use the password after the `{PLAIN}` prefix.
+The default username is `jaro`. Unless overridden with `JARO_SERVE_USER`
+and `JARO_SERVE_PASSWORD`, the bridge generates a new password each session.
+These credentials are independent of your email account. See the
 [serve contract](command-contracts.md#same-user-credential-file) for a client
-example that reads the file directly.
+example and details about credential lifetime.
 
 ### Write a new mail
 

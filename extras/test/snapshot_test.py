@@ -126,6 +126,18 @@ class Snapshots(unittest.TestCase):
                          hashlib.sha256((self.dest / 'manifest').read_bytes()).hexdigest())
         self.intact()
 
+    def test_serve_runtime_is_private_only_at_the_profile_root(self):
+        runtime = self.mail / '.imap'
+        runtime.mkdir()
+        (runtime / 'passwd').symlink_to('current/passwd')
+        nested = self.mail / 'archive/.imap'
+        for part in ('cur', 'new', 'tmp'):
+            (nested / part).mkdir(parents=True)
+        (nested / 'new/message').write_bytes(self.message_bytes)
+        self.run_helper('create', self.mail, self.dest, production=True)
+        self.run_helper('verify', self.dest, production=True)
+        self.assertIn(b'archive/.imap/new/message', [row[0] for row in self.manifest()])
+
     def test_private_permissions(self):
         self.capture()
         for path in [self.dest, *self.dest.rglob('*')]:

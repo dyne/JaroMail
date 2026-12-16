@@ -221,7 +221,7 @@ Main commands:
  snapshot create, verify or restore an independent message copy
  dedup  remove byte-identical copies in Maildir priority order
  peek   look into the [account] mailbox without downloading
- serve  run localhost IMAP over local maildirs (single-user)
+ serve [--read-only]  run localhost IMAP over local maildirs (single-user)
  index  build or update the search index for all maildirs
  search search maildirs or addressbook for expressions
  update download and install the latest stable jaromail release
@@ -350,7 +350,7 @@ main() {
     option_subcommands[fetch]=""
     option_subcommands[send]=""
     option_subcommands[peek]="R -readonly=R"
-    option_subcommands[serve]=""
+    option_subcommands[serve]="R -readonly=R -read-only=R"
     option_subcommands[open]="R -readonly=R"
 
     option_subcommands[help]=""

@@ -113,8 +113,13 @@ the outbox Maildir in Mutt.
 
 `open` open a local maildir folder.
 
-`serve` expose local Maildirs through Dovecot 2.4.x on `127.0.0.1:61443`.
-Run as the mail owner. Same-user clients can read the mode-0600
+`serve [--read-only]` expose local Maildirs through Dovecot 2.4.x on
+`127.0.0.1:61443`. Requires Python 3.9+, IMAP, ACL and doveconf. Run as
+the mail owner. Wait for `Ready:` before connecting. Use `--read-only`
+or `-R` to prevent client changes to messages. Both modes hide private
+directories and queues and reserve folder management for local tools.
+
+Same-user clients can read the mode-0600
 `MAIL_ROOT/.imap/passwd` credential file, containing `username:{PLAIN}password`.
 The `Credentials:` startup line gives its path. `JARO_SERVE_USER` defaults to
 `jaro`; `JARO_SERVE_PASSWORD` overrides the otherwise randomly generated

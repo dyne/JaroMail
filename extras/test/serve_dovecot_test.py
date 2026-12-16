@@ -64,22 +64,23 @@ class ServeTests(unittest.TestCase):
         daemon_log = self.mail / ".imap/log/dovecot.log"
         return self.log.read() + (daemon_log.read_text() if daemon_log.exists() else "")
 
-    def start(self):
-        self.proc = subprocess.Popen([str(REPO / "src/jaro"), "serve"], env=self.env,
+    def launch(self, *args):
+        self.proc = subprocess.Popen([str(REPO / "src/jaro"), "serve", *args], env=self.env,
                                      stdout=self.log, stderr=self.log, start_new_session=True)
+
+    def start(self, *args):
+        self.launch(*args)
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline:
             if self.proc.poll() is not None:
                 self.fail(self.diagnostics())
-            try:
-                with socket.create_connection(("127.0.0.1", self.port), timeout=.2) as conn:
-                    conn.settimeout(.5)
-                    if conn.recv(1024).startswith(b"* OK"):
-                        return
-            except (OSError, TimeoutError):
-                pass
+            output = (self.root / "launch.log").read_text()
+            if "Ready:" in output:
+                self.assertNotIn("Password:", output)
+                self.assertNotIn("test-password", output)
+                return
             time.sleep(.05)
-        self.fail("No IMAP greeting: " + self.diagnostics())
+        self.fail("No readiness announcement: " + self.diagnostics())
 
     def maildir(self, folder):
         path = self.mail / folder
@@ -168,6 +169,40 @@ class ServeTests(unittest.TestCase):
             self.assertNotEqual(rejected.returncode, 0)
             self.assertEqual(passwd.read_bytes(), original)
 
+    def test_interrupted_start_preserves_the_published_pair(self):
+        self.assertEqual(self.run_jaro(JARO_SERVE_CONFIG_ONLY="1").returncode, 0)
+        runtime = self.mail / ".imap"
+        previous = (runtime / "current").readlink()
+        # A child which never opens a listener. Wait for its PID before signalling
+        # the supervisor so the test always exercises the readiness wait.
+        stub = self.root / "dovecot"
+        stub.write_text('#!/bin/sh\nif [ "$1" = --version ]; then echo 2.4.5; exit; fi\n'
+                        'echo $$ > "$JAROMAILDIR/started"\nexec sleep 30\n')
+        stub.chmod(0o700)
+        self.env["PATH"] = str(self.root) + os.pathsep + self.env["PATH"]
+        self.launch()
+        marker = self.mail / "started"
+        deadline = time.monotonic() + 5
+        while not marker.exists() and time.monotonic() < deadline:
+            time.sleep(.05)
+        self.assertTrue(marker.exists(), self.diagnostics())
+        self.assertNotEqual(self.run_jaro(JARO_SERVE_CONFIG_ONLY="1").returncode, 0)
+        self.proc.terminate()
+        self.assertEqual(self.proc.wait(timeout=5), 143)
+        with self.assertRaises(ProcessLookupError):
+            os.kill(int(marker.read_text()), 0)
+        self.assertNotIn("Ready:", self.diagnostics())
+        self.assertEqual((runtime / "current").readlink(), previous)
+        self.assertEqual(list(runtime.glob("session-*")), [runtime / previous])
+
+    def test_symlinked_mailbox_alias_is_rejected(self):
+        self.maildir("outbox")
+        (self.mail / "archive").symlink_to("outbox")
+        result = self.run_jaro(JARO_SERVE_CONFIG_ONLY="1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("symlinked folder", result.stderr)
+        self.assertFalse((self.mail / ".imap/passwd").exists())
+
     def test_listing_nested_folders_and_exact_message_routing(self):
         folders = [("", "INBOX"), ("archive", "archive"),
                    ("archive/2026", "archive/2026"),
@@ -189,6 +224,60 @@ class ServeTests(unittest.TestCase):
                     uids = self.uids(client)
                     self.assertEqual(len(uids), 1)
                     self.assertEqual(self.fetch_message(client, uids[0]), content)
+
+    def test_private_mailboxes_are_inaccessible_while_archive_remains_writable(self):
+        protected = ("outbox", "incoming", "Accounts/nested", "Groups", "cache", "logs",
+                     "keyrings", ".outbox-state", ".jaro-recovered-outbox-1/outbox")
+        for folder in protected:
+            self.deliver(folder, "held", self.original)
+        self.maildir("outbox-archive")
+        self.start()
+        with imaplib.IMAP4("127.0.0.1", self.port, timeout=3) as client:
+            client.login("fixture", "test-password")
+            listed = self.listed_mailboxes(client)
+            self.assertIn("outbox-archive", listed)
+            self.assertEqual(client.append("outbox-archive", None, None, self.original)[0], "OK")
+            for name in (*protected, ".imap", "Accounts"):
+                with self.subTest(folder=name):
+                    self.assertNotIn(name, listed)
+                    self.assertEqual(client.select(name)[0], "NO")
+                    self.assertEqual(client.append(name, None, None, self.original)[0], "NO")
+                    self.assertEqual(client.create(name + "/child")[0], "NO")
+            self.assertEqual(client.select("known")[0], "OK")
+            self.assertEqual(client.copy("1", "outbox")[0], "NO")
+        for folder in protected:
+            self.assertEqual((self.mail / folder / "new/held").read_bytes(), self.original)
+
+    def test_read_only_is_enforced_by_server(self):
+        self.maildir("archive")
+        self.start("--read-only")
+        with imaplib.IMAP4("127.0.0.1", self.port, timeout=3) as client:
+            client.login("fixture", "test-password")
+            with self.assertRaises(imaplib.IMAP4.readonly):
+                client.select("known")
+            self.assertEqual(client.select("known", readonly=True)[0], "OK")
+            uid, = self.uids(client)
+            self.assertIn(b"local body", self.fetch_message(client, uid))
+            self.assertEqual(client.append("known", None, None, self.original)[0], "NO")
+            self.assertEqual(client.copy("1", "archive")[0], "NO")
+            self.assertEqual(client.create("another")[0], "NO")
+            self.assertEqual(client.rename("archive", "renamed")[0], "NO")
+            self.assertEqual(client.delete("archive")[0], "NO")
+            client.store("1", "+FLAGS", r"(\Deleted \Seen)")
+            self.assertEqual(self.uids(client, "DELETED"), [])
+            self.assertEqual(self.uids(client, "SEEN"), [])
+
+    def test_two_clients_view_the_same_mail(self):
+        self.start()
+        with imaplib.IMAP4("127.0.0.1", self.port, timeout=3) as first, \
+                imaplib.IMAP4("127.0.0.1", self.port, timeout=3) as second:
+            for client in (first, second):
+                client.login("fixture", "test-password")
+                self.assertEqual(client.select("known")[0], "OK")
+            self.assertEqual(self.uids(first), self.uids(second))
+            self.assertEqual(first.store("1", "+FLAGS", r"(\Flagged)")[0], "OK")
+            second.noop()
+            self.assertEqual(self.uids(second, "FLAGGED"), self.uids(first))
 
     def test_flag_updates_persist_in_maildir_and_after_reconnect(self):
         self.start()
