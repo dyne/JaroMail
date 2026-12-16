@@ -57,10 +57,10 @@ def prepare_maildirs(root):
             (root / name / part).mkdir(parents=True, exist_ok=True)
 
 
-def mailbox_policy(read_only):
-    # CREATE checks the parent, including the root. Inherit INBOX rights there
-    # and keep mailbox administration local in both modes.
-    rights = "lr" if read_only else "lrwstie"
+def mailbox_policy(root, read_only):
+    # Top-level creation inherits INBOX rights. Keep folder management
+    # available to ordinary clients but never to read-only sessions.
+    rights = "lr" if read_only else "lrwstiekx"
     yield f"""mail_plugins {{
   acl = yes
 }}
@@ -72,7 +72,8 @@ namespace inbox {{
   acl owner {{
     rights = {rights}
   }}"""
-    for name in sorted(PRIVATE | QUEUES | {".jaro-recovered-outbox-*"}):
+    protected = PRIVATE | QUEUES
+    for name in sorted(protected | {".jaro-recovered-outbox-*"}):
         for pattern in (name, name + "/*"):
             yield f'''  mailbox "{pattern}" {{
     acl owner {{
@@ -80,6 +81,22 @@ namespace inbox {{
     }}
   }}'''
     yield "}"
+    # ACLs hide names from LIST, but CREATE and RENAME check the nearest
+    # existing mailbox parent. Reserve private prefixes even when absent.
+    recovered = {p.name for p in root.iterdir()
+                 if re.fullmatch(r"\.jaro-recovered-outbox-[0-9]+", p.name)}
+    for name in sorted(protected | recovered):
+        yield f"""namespace private-{name} {{
+  prefix = {name}/
+  separator = /
+  hidden = yes
+  list = no
+  subscriptions = no
+  mail_driver = fail
+  mailbox_list_layout = none
+  mail_index_path =
+  mail_control_path =
+}}"""
 
 
 def escaped(path):
@@ -90,7 +107,7 @@ def configuration(root, session, port, limit, read_only):
     runtime = escaped(session.parent)
     uid, gid = os.getuid(), os.getgid()
     user = pwd.getpwuid(uid).pw_name
-    policy = "\n".join(mailbox_policy(read_only))
+    policy = "\n".join(mailbox_policy(root, read_only))
     return f'''dovecot_config_version = 2.4.0
 dovecot_storage_version = 2.4.0
 protocols {{

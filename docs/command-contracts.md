@@ -47,13 +47,14 @@ accepts local IMAP connections, with no TLS, submission or remote listener.
 - `jaro serve --read-only` (or `-R`) lets clients list and read mail. The
   server denies flag changes, appends, copies, moves and expunges. In either
   mode Dovecot maintains indexes and can move files from `new/` to `cur/`.
-- By default clients can edit messages in existing mailboxes. Create, rename
-  and remove folders locally. INBOX is the root Maildir. Named folders like
+- By default clients can edit messages and create, rename and delete
+  ordinary mailboxes. INBOX is the root Maildir. Named folders like
   `known`, `priv`, `sent` and nested archives remain separate.
 - Both modes hide `incoming`, `outbox`, recovered queues and private trees
   such as `Accounts`, `Groups`, `keyrings`, `cache`, `logs` and `.imap`.
   Direct access to these names and their children is denied. Startup rejects
-  symlinked mailbox directories. Keep the folder layout stable while serving.
+  symlinked mailbox directories. Stop the bridge before restoring a backup
+  or changing links on disk.
 - `jaro -n serve` previews the endpoint and access mode without probing
   Dovecot, generating credentials or creating files.
 - Wait for `Ready:` before connecting. Startup checks the Dovecot master PID
